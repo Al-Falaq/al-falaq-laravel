@@ -12,6 +12,6 @@ final class SpyClockProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->singleton(Clock::class, fn (Container $app): Clock => new SpyClock());
+        $this->app->singleton(Clock::class, fn (Container $app): Clock => new SpyClock);
     }
 }

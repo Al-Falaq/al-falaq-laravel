@@ -282,6 +282,7 @@ final class AlFalaqConfiguration implements ConfigurationContract
             throw $this->invalid($key, $raw);
         }
 
+        /** @var array<string, mixed> $raw */
         return $raw;
     }
 

@@ -30,7 +30,7 @@ final class CalculationParametersFactory
     public function __construct(private readonly AlFalaqConfiguration $configuration) {}
 
     /**
-     * @param array<string, mixed> $overrides
+     * @param  array<string, mixed>  $overrides
      */
     public function from(array $overrides = []): CalculationParameters
     {
@@ -53,7 +53,7 @@ final class CalculationParametersFactory
     }
 
     /**
-     * @param array<string, mixed> $overrides
+     * @param  array<string, mixed>  $overrides
      */
     public function for(string|CalculationMethod $method, array $overrides = []): CalculationParameters
     {
@@ -61,14 +61,14 @@ final class CalculationParametersFactory
     }
 
     /**
-     * @param array<string, mixed> $overrides
+     * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
      */
     private function normalise(array $overrides): array
     {
         foreach (array_keys($overrides) as $key) {
-            if (! is_string($key) || ! in_array($key, self::KEYS, true)) {
-                throw new ValidationException(sprintf('Unknown parameters.%s override.', (string) $key));
+            if (! in_array($key, self::KEYS, true)) {
+                throw new ValidationException(sprintf('Unknown parameters.%s override.', $key));
             }
         }
 
@@ -119,32 +119,49 @@ final class CalculationParametersFactory
     /** @param array<string, mixed> $values */
     private function apply(CalculationParameters $parameters, array $values): CalculationParameters
     {
-        if (isset($values['madhab'])) {
-            $parameters = $parameters->withMadhab($values['madhab']);
+        $madhab = $values['madhab'] ?? null;
+        if ($madhab instanceof Madhab) {
+            $parameters = $parameters->withMadhab($madhab);
         }
-        if (isset($values['high_latitude_rule'])) {
-            $parameters = $parameters->withHighLatitudeRule($values['high_latitude_rule']);
+
+        $highLatitude = $values['high_latitude_rule'] ?? null;
+        if ($highLatitude instanceof HighLatitudeRule) {
+            $parameters = $parameters->withHighLatitudeRule($highLatitude);
         }
-        if (isset($values['polar_circle_rule'])) {
-            $parameters = $parameters->withPolarCircleRule($values['polar_circle_rule']);
+
+        $polarCircle = $values['polar_circle_rule'] ?? null;
+        if ($polarCircle instanceof PolarCircleRule) {
+            $parameters = $parameters->withPolarCircleRule($polarCircle);
         }
-        if (isset($values['fajr_angle'])) {
-            $parameters = $parameters->withFajrAngle($values['fajr_angle']);
+
+        $fajr = $values['fajr_angle'] ?? null;
+        if (is_int($fajr) || is_float($fajr)) {
+            $parameters = $parameters->withFajrAngle((float) $fajr);
         }
-        if (isset($values['isha'])) {
-            $parameters = $parameters->withIshaRule($values['isha']);
+
+        $isha = $values['isha'] ?? null;
+        if ($isha instanceof IshaRule) {
+            $parameters = $parameters->withIshaRule($isha);
         }
-        if (isset($values['maghrib'])) {
-            $parameters = $parameters->withMaghribRule($values['maghrib']);
+
+        $maghrib = $values['maghrib'] ?? null;
+        if ($maghrib instanceof MaghribRule) {
+            $parameters = $parameters->withMaghribRule($maghrib);
         }
-        if (isset($values['elevation_m'])) {
-            $parameters = $parameters->withElevationM($values['elevation_m']);
+
+        $elevation = $values['elevation_m'] ?? null;
+        if (is_int($elevation) || is_float($elevation)) {
+            $parameters = $parameters->withElevationM((float) $elevation);
         }
-        if (isset($values['ramadan'])) {
-            $parameters = $parameters->withRamadan((bool) $values['ramadan']);
+
+        $ramadan = $values['ramadan'] ?? null;
+        if (is_bool($ramadan)) {
+            $parameters = $parameters->withRamadan($ramadan);
         }
-        if (isset($values['adjustments'])) {
-            $parameters = $parameters->withAdjustments($values['adjustments']);
+
+        $adjustments = $values['adjustments'] ?? null;
+        if ($adjustments instanceof PrayerAdjustments) {
+            $parameters = $parameters->withAdjustments($adjustments);
         }
 
         return $parameters;
@@ -165,7 +182,8 @@ final class CalculationParametersFactory
 
     /**
      * @template T of \BackedEnum
-     * @param class-string<T> $enum
+     *
+     * @param  class-string<T>  $enum
      * @return T
      */
     private function enum(mixed $value, string $enum, string $key): \BackedEnum

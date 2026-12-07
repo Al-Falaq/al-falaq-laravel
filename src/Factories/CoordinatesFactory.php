@@ -10,7 +10,8 @@ use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 final class CoordinatesFactory
 {
     /**
-     * @param array<int, mixed>|null $configDefault
+     * @param  array<int, mixed>|null  $value
+     * @param  array<int, mixed>|null  $configDefault
      */
     public function from(Coordinates|array|null $value, ?array $configDefault = null): ?Coordinates
     {
@@ -26,7 +27,7 @@ final class CoordinatesFactory
     }
 
     /**
-     * @param array<array-key, mixed> $pair
+     * @param  array<array-key, mixed>  $pair
      */
     private function fromPair(array $pair, string $key): Coordinates
     {

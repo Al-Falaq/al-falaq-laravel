@@ -38,7 +38,7 @@ final class BindingTest extends TestCase
     }
 
     /**
-     * @param class-string $abstract
+     * @param  class-string  $abstract
      */
     #[DataProvider('singletonBindings')]
     public function test_singleton_bindings_resolve_to_the_same_instance(string $abstract): void

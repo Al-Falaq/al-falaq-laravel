@@ -8,6 +8,10 @@ A Laravel package that wraps the [al-falaq](https://github.com/al-falaq/al-falaq
 
 It is a **thin adapter**: all astronomy is performed by al-falaq itself. This package only supplies Laravel-native configuration, dependency-injection bindings, clock handling at the application edge, and opt-in caching. No framework types, clock reads, or I/O are added to the core library.
 
+## Implementation status
+
+M0 (foundation) is implemented on branch `feat/m0-foundation`: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. Calculator facades and public API methods arrive in M1–M3 (see `DESIGN.md` §22). This package is not yet production-ready; do not depend on it until `v0.1.0` is tagged.
+
 ## Why this package exists
 
 al-falaq is deliberately framework-agnostic: every service is built with `new` or a named factory, and the clock is always passed in explicitly. That is excellent for portability, but it leaves a Laravel developer to repeat the same wiring — parameters from config, a timezone for display, Carbon converted to a `DateTimeImmutable`, a cache key that includes calculation versions — in every project.
