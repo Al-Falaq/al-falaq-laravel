@@ -22,7 +22,7 @@ final class ConfigurationTest extends TestCase
         self::assertInstanceOf(AlFalaqConfiguration::class, $config);
         self::assertSame(CalculationMethod::JAKIM, $config->method());
         self::assertSame(Madhab::SHAFI, $config->madhab());
-        self::assertSame('UTC', $config->timezone()->getName());
+        self::assertSame('Asia/Kuala_Lumpur', $config->timezone()->getName());
         self::assertSame(3.1390, $config->coordinates()?->latitude);
         self::assertSame(MabimsCountry::MY, $config->mabimsCountry());
         self::assertSame('uqu', $config->calendarKey());

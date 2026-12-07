@@ -301,7 +301,7 @@ return [
 
     // Location and display. Neither is inferred from the other.
     'coordinates' => [3.1390, 101.6869], // null to require per call
-    'timezone' => 'UTC',                  // display/date interpretation only
+    'timezone' => 'Asia/Kuala_Lumpur',    // display/date interpretation only
 
     // Feature defaults.
     'qibla' => 'spherical',      // 'spherical' | 'wgs84'

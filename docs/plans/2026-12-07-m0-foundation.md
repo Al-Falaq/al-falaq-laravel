@@ -209,7 +209,7 @@ return [
 
     // Location and display. Neither is inferred from the other.
     'coordinates' => [3.1390, 101.6869], // null to require per call
-    'timezone' => 'UTC',                  // display/date interpretation only
+    'timezone' => 'Asia/Kuala_Lumpur',    // display/date interpretation only
 
     // Feature defaults.
     'qibla' => 'spherical',      // 'spherical' | 'wgs84'
@@ -405,7 +405,7 @@ final class ConfigurationTest extends TestCase
         self::assertInstanceOf(AlFalaqConfiguration::class, $config);
         self::assertSame(CalculationMethod::JAKIM, $config->method());
         self::assertSame(Madhab::SHAFI, $config->madhab());
-        self::assertSame('UTC', $config->timezone()->getName());
+        self::assertSame('Asia/Kuala_Lumpur', $config->timezone()->getName());
         self::assertSame(3.1390, $config->coordinates()?->latitude);
         self::assertSame(MabimsCountry::MY, $config->mabimsCountry());
         self::assertSame('uqu', $config->calendarKey());
