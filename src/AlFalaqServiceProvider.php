@@ -17,6 +17,7 @@ use AlFalaq\Laravel\Contracts\Clock;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Factories\CoordinatesFactory;
 use AlFalaq\Laravel\Services\AlFalaqManager;
+use AlFalaq\Laravel\Services\CalendarRegistry;
 use AlFalaq\Laravel\Services\CivilDateResolver;
 use AlFalaq\Laravel\Services\PrayerTimesService;
 use AlFalaq\Laravel\Services\QiblaService;
@@ -53,6 +54,7 @@ final class AlFalaqServiceProvider extends ServiceProvider
         $this->app->singleton(Clock::class, LaravelClock::class);
         $this->app->singleton(CalculationParametersFactory::class);
         $this->app->singleton(CoordinatesFactory::class);
+        $this->app->singleton(CalendarRegistry::class);
         $this->app->singleton(CivilDateResolver::class);
         $this->app->singleton(PrayerTimesService::class);
         $this->app->singleton(QiblaService::class);
