@@ -15,6 +15,7 @@ use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
 use AlFalaq\Laravel\Contracts\Clock;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Factories\CoordinatesFactory;
+use AlFalaq\Laravel\Services\CivilDateResolver;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
@@ -48,6 +49,7 @@ final class AlFalaqServiceProvider extends ServiceProvider
         $this->app->singleton(Clock::class, LaravelClock::class);
         $this->app->singleton(CalculationParametersFactory::class);
         $this->app->singleton(CoordinatesFactory::class);
+        $this->app->singleton(CivilDateResolver::class);
 
         $this->app->singleton(
             NextPrayerResolver::class,
