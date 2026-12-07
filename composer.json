@@ -50,6 +50,11 @@
     },
     "extra": {
         "laravel": {
+            "aliases": {
+                "AlFalaq": "AlFalaq\\Laravel\\Facades\\AlFalaq",
+                "PrayerTimes": "AlFalaq\\Laravel\\Facades\\PrayerTimes",
+                "Qibla": "AlFalaq\\Laravel\\Facades\\Qibla"
+            },
             "providers": [
                 "AlFalaq\\Laravel\\AlFalaqServiceProvider"
             ]
