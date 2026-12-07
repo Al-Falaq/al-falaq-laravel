@@ -19,7 +19,7 @@
     "require-dev": {
         "ext-tokenizer": "*",
         "ergebnis/composer-normalize": "^2.59",
-        "infection/infection": "^0.35",
+        "infection/infection": "^0.31 || ^0.35",
         "larastan/larastan": "^3.0",
         "laravel/framework": "^12.0 || ^13.0",
         "laravel/pint": "^1.0",

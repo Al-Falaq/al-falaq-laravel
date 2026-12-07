@@ -104,7 +104,7 @@ final class ConfigurationTest extends TestCase
             'timezone numeric' => ['timezone', 123],
             'qibla model' => ['qibla', 'flat'],
             'calendar key' => ['calendar', 'bad'],
-            'calendar country' => ['calendar', 'mabims:XX', 'alfalaq.mabims_country'],
+            'calendar country' => ['calendar', 'mabims:XX', 'alfalaq.calendar'],
             'mabims country' => ['mabims_country', 'XX'],
             'cache scalar' => ['cache', 'nope'],
             'cache enabled' => ['cache', ['enabled' => 'yes']],

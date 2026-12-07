@@ -37,9 +37,11 @@ final class ConfigCacheTest extends TestCase
         try {
             self::assertSame(0, artisan($this, 'config:cache'));
 
+            $cached = $this->createApplication();
+            self::assertTrue($cached->configurationIsCached());
             self::assertSame(
                 CalculationMethod::JAKIM,
-                $this->app->make(ConfigurationContract::class)->method(),
+                $cached->make(ConfigurationContract::class)->method(),
             );
         } finally {
             self::assertSame(0, artisan($this, 'config:clear'));

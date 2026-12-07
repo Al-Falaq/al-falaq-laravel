@@ -1375,7 +1375,7 @@ final class ClockTest extends TestCase
 }
 ```
 
-`tests/ClockSpyTest.php` — registers the spy provider *before* the package provider so the package's singleton does not overwrite it:
+`tests/ClockSpyTest.php` — registers the spy provider *after* the package provider so the spy's singleton replaces the package's `Clock` binding:
 
 ```php
 <?php
@@ -1400,7 +1400,13 @@ final class ClockSpyTest extends TestCase
      */
     protected function getPackageProviders($app): array
     {
-        return [SpyClockProvider::class, AlFalaqServiceProvider::class];
+        return [AlFalaqServiceProvider::class, SpyClockProvider::class];
+    }
+
+    protected function setUp(): void
+    {
+        SpyClock::$calls = 0;
+        parent::setUp();
     }
 
     protected function tearDown(): void
@@ -1411,9 +1417,8 @@ final class ClockSpyTest extends TestCase
 
     public function test_no_clock_read_happens_during_boot_or_service_construction(): void
     {
-        SpyClock::$calls = 0;
+        self::assertInstanceOf(SpyClock::class, $this->app->make(Clock::class));
 
-        $this->app->make(Clock::class);
         $this->app->make(CalculationParametersFactory::class);
         $this->app->make(CoordinatesFactory::class);
 

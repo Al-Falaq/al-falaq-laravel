@@ -20,7 +20,13 @@ final class ClockSpyTest extends TestCase
      */
     protected function getPackageProviders($app): array
     {
-        return [SpyClockProvider::class, AlFalaqServiceProvider::class];
+        return [AlFalaqServiceProvider::class, SpyClockProvider::class];
+    }
+
+    protected function setUp(): void
+    {
+        SpyClock::$calls = 0;
+        parent::setUp();
     }
 
     protected function tearDown(): void
@@ -31,9 +37,8 @@ final class ClockSpyTest extends TestCase
 
     public function test_no_clock_read_happens_during_boot_or_service_construction(): void
     {
-        SpyClock::$calls = 0;
+        self::assertInstanceOf(SpyClock::class, $this->app->make(Clock::class));
 
-        $this->app->make(Clock::class);
         $this->app->make(CalculationParametersFactory::class);
         $this->app->make(CoordinatesFactory::class);
 

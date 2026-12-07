@@ -17,6 +17,7 @@ use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Factories\CoordinatesFactory;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Support\ServiceProvider;
 
 final class AlFalaqServiceProvider extends ServiceProvider
@@ -24,6 +25,19 @@ final class AlFalaqServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/alfalaq.php', 'alfalaq');
+
+        // Laravel skips mergeConfigFrom() once configuration is cached. Published
+        // config is then in the cache; restore the package defaults when it is not,
+        // so "publish only to change defaults" also holds in cached deployments.
+        if ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached()) {
+            /** @var Repository $config */
+            $config = $this->app->make(Repository::class);
+            /** @var array<string, mixed> $defaults */
+            $defaults = require __DIR__.'/../config/alfalaq.php';
+            $host = $config->get('alfalaq', []);
+
+            $config->set('alfalaq', array_merge($defaults, is_array($host) ? $host : []));
+        }
 
         $this->app->singleton(
             ConfigurationContract::class,

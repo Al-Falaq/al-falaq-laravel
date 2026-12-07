@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "956c51aaf149411c3b4598e2510177bd",
+    "content-hash": "bd43166719b116c84597172800a4feba",
     "packages": [
         {
             "name": "al-falaq/al-falaq",

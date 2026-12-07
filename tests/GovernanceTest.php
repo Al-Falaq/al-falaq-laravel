@@ -6,6 +6,8 @@ namespace AlFalaq\Laravel\Tests;
 
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration;
 use AlFalaq\Laravel\Contracts\Clock;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Container\Container;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use ReflectionMethod;
@@ -51,26 +53,46 @@ final class GovernanceTest extends TestCase
         );
     }
 
-    #[DataProvider('sourceFiles')]
-    public function test_source_contains_no_debugging_calls(string $path): void
+    /**
+     * @return list<string>
+     */
+    public static function forbiddenCalls(string $source): array
     {
         $forbidden = ['dd', 'dump', 'ray', 'var_dump', 'print_r'];
-        $tokens = token_get_all((string) file_get_contents($path));
+        $tokens = token_get_all($source);
         $found = [];
 
         foreach ($tokens as $index => $token) {
-            if (! is_array($token) || $token[0] !== T_STRING || ! in_array(strtolower($token[1]), $forbidden, true)) {
+            if (! is_array($token) || ! in_array($token[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true)) {
+                continue;
+            }
+
+            $name = strtolower(ltrim((string) $token[1], '\\'));
+
+            if (! in_array($name, $forbidden, true)) {
                 continue;
             }
 
             $next = $tokens[$index + 1] ?? null;
 
             if (is_string($next) && $next === '(') {
-                $found[] = $token[1];
+                $found[] = $name;
             }
         }
 
-        self::assertSame([], $found, sprintf('Debugging calls found in %s', $path));
+        return $found;
+    }
+
+    #[DataProvider('sourceFiles')]
+    public function test_source_contains_no_debugging_calls(string $path): void
+    {
+        self::assertSame([], self::forbiddenCalls((string) file_get_contents($path)), sprintf('Debugging calls found in %s', $path));
+    }
+
+    public function test_forbidden_calls_detect_fully_qualified_names(): void
+    {
+        self::assertSame(['var_dump'], self::forbiddenCalls('<?php \var_dump($x);'));
+        self::assertSame(['var_dump'], self::forbiddenCalls('<?php var_dump($x);'));
     }
 
     public function test_concrete_source_classes_are_final(): void
@@ -95,6 +117,46 @@ final class GovernanceTest extends TestCase
         }
     }
 
+    /**
+     * @return list<string>
+     */
+    public static function importedNames(string $source): array
+    {
+        $names = [];
+
+        preg_match_all('/^use\s+([A-Za-z0-9_\\\\]+)(?:\s+as\s+[A-Za-z0-9_]+)?\s*;/m', $source, $simple);
+
+        foreach ($simple[1] as $name) {
+            $names[] = $name;
+        }
+
+        preg_match_all('/^use\s+([A-Za-z0-9_\\\\]+)\{([^}]+)\}\s*;/m', $source, $groups);
+
+        foreach ($groups[1] as $index => $prefix) {
+            foreach (explode(',', $groups[2][$index]) as $member) {
+                $member = trim($member);
+                $names[] = $prefix.(string) preg_replace('/\s+as\s+[A-Za-z0-9_]+$/', '', $member);
+            }
+        }
+
+        return $names;
+    }
+
+    public function test_imported_names_cover_aliases_and_groups(): void
+    {
+        $source = <<<'PHP'
+<?php
+
+use Illuminate\Contracts\Config\Repository as ConfigRepository;
+use Illuminate\Contracts\{Container\Container, Config\Repository};
+PHP;
+
+        $names = self::importedNames($source);
+
+        self::assertContains(Repository::class, $names);
+        self::assertContains(Container::class, $names);
+    }
+
     public function test_layer_import_rules_are_respected(): void
     {
         $rules = [
@@ -115,9 +177,8 @@ final class GovernanceTest extends TestCase
                 }
 
                 $source = (string) file_get_contents($path);
-                preg_match_all('/^use\s+([A-Za-z0-9_\\\\]+)\s*;/m', $source, $matches);
 
-                foreach ($matches[1] as $import) {
+                foreach (self::importedNames($source) as $import) {
                     foreach ($forbidden as $banned) {
                         self::assertStringStartsNotWith($banned, $import, sprintf('%s imports forbidden %s in %s', $relative, $banned, $import));
                     }

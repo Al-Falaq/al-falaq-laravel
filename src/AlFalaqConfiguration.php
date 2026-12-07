@@ -187,7 +187,7 @@ final class AlFalaqConfiguration implements ConfigurationContract
         }
 
         if (str_starts_with($key, 'mabims:')) {
-            $this->mabimsFromKey($key);
+            $this->mabimsFromKey($key, 'calendar');
         }
 
         return $key;
@@ -222,12 +222,12 @@ final class AlFalaqConfiguration implements ConfigurationContract
         return ['enabled' => $enabled, 'store' => $store, 'ttl' => $ttl, 'prefix' => $prefix];
     }
 
-    private function mabimsFromKey(string $key): MabimsCountry
+    private function mabimsFromKey(string $key, string $sourceKey = 'mabims_country'): MabimsCountry
     {
         $code = str_starts_with($key, 'mabims:') ? substr($key, 7) : $key;
 
         return MabimsCountry::tryFrom(strtoupper($code))
-            ?? throw $this->invalid('mabims_country', $key);
+            ?? throw $this->invalid($sourceKey, $key);
     }
 
     private function requireString(string $key): string
