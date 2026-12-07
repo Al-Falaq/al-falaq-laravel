@@ -27,6 +27,7 @@ jobs:
 
       - name: Composer manifest
         run: |
+          composer audit
           composer validate:strict
           composer normalize:check
           composer deps:analyse
@@ -104,7 +105,7 @@ jobs:
           composer coverage:check
 
   mutation:
-    name: Mutation score (90% MSI minimum)
+    name: Mutation score (95% MSI minimum)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

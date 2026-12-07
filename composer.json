@@ -56,7 +56,9 @@
         }
     },
     "scripts": {
+        "audit:deps": "composer audit --no-interaction",
         "ci": [
+            "@audit:deps",
             "@validate:strict",
             "@normalize:check",
             "@deps:analyse",
@@ -70,7 +72,7 @@
         ],
         "coverage:check": "php tools/check-coverage.php build/coverage/clover.xml 95",
         "deps:analyse": "composer-dependency-analyser",
-        "infection": "infection --min-msi=90 --no-progress",
+        "infection": "infection --min-msi=95 --no-progress",
         "normalize:check": "composer normalize --dry-run",
         "pint": "pint --test",
         "rector": "rector process --dry-run --no-progress-bar",

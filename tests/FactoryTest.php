@@ -51,6 +51,17 @@ final class FactoryTest extends TestCase
         );
     }
 
+    public function test_for_method_keeps_call_overrides(): void
+    {
+        $values = $this->app->make(CalculationParametersFactory::class)
+            ->for(CalculationMethod::QATAR, ['madhab' => 'hanafi', 'fajr_angle' => 18.0])
+            ->toArray();
+
+        self::assertSame('qatar', $values['method']);
+        self::assertSame('hanafi', $values['madhab']);
+        self::assertSame(18.0, $values['fajr_angle_degrees']);
+    }
+
     /**
      * @return array<string, array{array<string, mixed>, string}>
      */
@@ -66,10 +77,12 @@ final class FactoryTest extends TestCase
             'elevation type' => [['elevation_m' => '100'], 'parameters.elevation_m'],
             'ramadan type' => [['ramadan' => 'yes'], 'parameters.ramadan'],
             'isha scalar' => [['isha' => 1], 'parameters.isha'],
+            'isha missing type' => [['isha' => ['angle' => 18.0]], 'Invalid parameters.isha: expected rule array.'],
             'isha type' => [['isha' => ['type' => 'nope']], 'parameters.isha.type'],
             'isha angle' => [['isha' => ['type' => 'angle', 'angle' => '18']], 'parameters.isha.angle'],
             'isha minutes' => [['isha' => ['type' => 'interval', 'minutes' => '90']], 'parameters.isha.minutes'],
             'maghrib scalar' => [['maghrib' => 1], 'parameters.maghrib'],
+            'maghrib missing type' => [['maghrib' => ['angle' => 5.0]], 'Invalid parameters.maghrib: expected rule array.'],
             'maghrib type' => [['maghrib' => ['type' => 'nope']], 'parameters.maghrib.type'],
             'maghrib angle' => [['maghrib' => ['type' => 'angle', 'angle' => '5']], 'parameters.maghrib.angle'],
             'maghrib minutes' => [['maghrib' => ['type' => 'interval', 'minutes' => '5']], 'parameters.maghrib.minutes'],
@@ -109,6 +122,33 @@ final class FactoryTest extends TestCase
         self::assertSame(18.0, $values['isha_rule']['angle_degrees']);
         self::assertSame(5.0, $values['maghrib_rule']['angle_degrees']);
         self::assertSame(100.0, $values['elevation_m']);
+        self::assertSame(2, $values['adjustments']['fajr']);
+    }
+
+    public function test_config_values_are_applied_without_overrides(): void
+    {
+        $this->app['config']->set('alfalaq.method', 'umm_al_qura');
+        $this->app['config']->set('alfalaq.madhab', 'hanafi');
+        $this->app['config']->set('alfalaq.high_latitude_rule', 'seventh_of_night');
+        $this->app['config']->set('alfalaq.polar_circle_rule', 'nearest_day');
+        $this->app['config']->set('alfalaq.fajr_angle', 19.5);
+        $this->app['config']->set('alfalaq.isha', ['type' => 'interval', 'minutes' => 75]);
+        $this->app['config']->set('alfalaq.maghrib', ['type' => 'angle', 'angle' => 5.0]);
+        $this->app['config']->set('alfalaq.elevation_m', 100.0);
+        $this->app['config']->set('alfalaq.ramadan', true);
+        $this->app['config']->set('alfalaq.adjustments', ['fajr' => 2]);
+
+        $values = $this->app->make(CalculationParametersFactory::class)->from()->toArray();
+
+        self::assertSame('umm_al_qura', $values['method']);
+        self::assertSame('hanafi', $values['madhab']);
+        self::assertSame('seventh_of_night', $values['high_latitude_rule']);
+        self::assertSame('nearest_day', $values['polar_circle_rule']);
+        self::assertSame(19.5, $values['fajr_angle_degrees']);
+        self::assertSame(75, $values['isha_rule']['minutes']);
+        self::assertSame(5.0, $values['maghrib_rule']['angle_degrees']);
+        self::assertSame(100.0, $values['elevation_m']);
+        self::assertTrue($values['is_ramadan']);
         self::assertSame(2, $values['adjustments']['fajr']);
     }
 
@@ -173,5 +213,13 @@ final class FactoryTest extends TestCase
         $this->expectExceptionMessage('coordinates');
 
         $this->app->make(CoordinatesFactory::class)->from(['3.1390', '101.6869']);
+    }
+
+    public function test_coordinates_factory_rejects_non_positional_pair(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('coordinates');
+
+        $this->app->make(CoordinatesFactory::class)->from([1 => 3.0, 2 => 101.0]);
     }
 }

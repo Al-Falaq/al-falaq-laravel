@@ -23,7 +23,7 @@ abstract class TestCase extends Orchestra
     }
 
     /**
-     * M0 declares aliases in composer.json only; facade classes arrive in M1/M3.
+     * M0 declares no facade aliases; they arrive with their classes in M1/M3.
      *
      * @param  Application  $app
      * @return array<string, class-string>

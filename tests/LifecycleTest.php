@@ -37,6 +37,7 @@ final class LifecycleTest extends HostConfigTestCase
         self::assertCount(1, $paths);
         $source = array_key_first($paths);
         self::assertIsString($source);
+        self::assertSame(dirname(__DIR__).'/config/alfalaq.php', (string) realpath($source));
         self::assertFileExists($source);
         self::assertSame(config_path('alfalaq.php'), $paths[$source]);
     }

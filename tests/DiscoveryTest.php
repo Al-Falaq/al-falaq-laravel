@@ -24,7 +24,7 @@ final class DiscoveryTest extends TestCase
             [AlFalaqServiceProvider::class],
             $manifest['extra']['laravel']['providers'],
         );
-        // Facade aliases are staged into the manifest with their classes in M1/M3.
+        // Facade aliases are staged with their classes in M1/M3, never ahead of them.
         self::assertArrayNotHasKey('aliases', $manifest['extra']['laravel']);
     }
 

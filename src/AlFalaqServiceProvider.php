@@ -74,8 +74,10 @@ final class AlFalaqServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Use the Foundation contract's path method rather than the global
+        // config_path() helper, which is not part of the declared dependencies.
         $this->publishes([
-            __DIR__.'/../config/alfalaq.php' => config_path('alfalaq.php'),
+            __DIR__.'/../config/alfalaq.php' => $this->app->configPath('alfalaq.php'),
         ], 'alfalaq-config');
     }
 }

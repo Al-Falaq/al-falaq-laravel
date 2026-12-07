@@ -185,6 +185,16 @@ final class GovernanceTest extends TestCase
                 exec('php -l '.escapeshellarg($temp).' 2>&1', $output, $exitCode);
 
                 self::assertSame(0, $exitCode, sprintf('README snippet %d is invalid: %s', $index + 1, implode("\n", $output)));
+
+                preg_match_all('/^use\s+([A-Za-z0-9_\\\\]+)\s*;/m', $snippet, $imports);
+
+                foreach ($imports[1] as $import) {
+                    self::assertTrue(
+                        class_exists($import) || interface_exists($import) || enum_exists($import)
+                            || trait_exists($import) || function_exists($import),
+                        sprintf('README snippet %d imports unknown symbol %s.', $index + 1, $import),
+                    );
+                }
             } finally {
                 unlink($temp);
                 $output = [];
