@@ -9,10 +9,14 @@ use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Contracts\AlFalaqService;
 use AlFalaq\Laravel\Facades\AlFalaq;
+use AlFalaq\Laravel\Facades\Crescent;
+use AlFalaq\Laravel\Facades\Hijri;
 use AlFalaq\Laravel\Facades\PrayerTimes;
 use AlFalaq\Laravel\Facades\Qibla;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Services\AlFalaqManager;
+use AlFalaq\Laravel\Services\HijriService;
+use AlFalaq\Laravel\Services\MoonService;
 use AlFalaq\Laravel\Services\PrayerTimesService;
 use AlFalaq\Laravel\Services\QiblaService;
 use Illuminate\Support\Facades\Facade;
@@ -31,6 +35,8 @@ final class FacadeTest extends TestCase
         self::assertInstanceOf(AlFalaqManager::class, AlFalaq::getFacadeRoot());
         self::assertInstanceOf(PrayerTimesService::class, PrayerTimes::getFacadeRoot());
         self::assertInstanceOf(QiblaService::class, Qibla::getFacadeRoot());
+        self::assertInstanceOf(MoonService::class, Crescent::getFacadeRoot());
+        self::assertInstanceOf(HijriService::class, Hijri::getFacadeRoot());
     }
 
     public function test_facades_are_mockable(): void
@@ -49,6 +55,21 @@ final class FacadeTest extends TestCase
         PrayerTimes::shouldReceive('prayerTimes')->once()->andReturn($schedule);
 
         self::assertSame($schedule, PrayerTimes::prayerTimes());
+    }
+
+    public function test_crescent_facade_is_mockable(): void
+    {
+        Crescent::swap(Mockery::mock($this->app->make(MoonService::class))->makePartial());
+        $geometry = $this->app->make(MoonService::class)->crescentGeometry();
+
+        Crescent::shouldReceive('crescentGeometry')->once()->andReturn($geometry);
+
+        self::assertSame($geometry, Crescent::crescentGeometry());
+    }
+
+    public function test_hijri_facade_uses_the_service_key(): void
+    {
+        self::assertSame(HijriService::class, (new \ReflectionMethod(Hijri::class, 'getFacadeAccessor'))->invoke(null));
     }
 
     public function test_aggregate_facade_uses_the_contract_key(): void

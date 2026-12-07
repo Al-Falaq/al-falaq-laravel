@@ -675,7 +675,7 @@ public function test_hijri_facade_uses_the_service_key(): void
 }
 ```
 
-In `tests/DiscoveryTest.php`, assert the alias map contains exactly the five aliases in order `AlFalaq`, `PrayerTimes`, `Qibla`, `Crescent`, `Hijri`, delete the old "Crescent and Hijri arrive in M3" negative assertions, and rename the test to `test_discovery_manifest_declares_provider_and_all_aliases()`.
+In `tests/DiscoveryTest.php`, assert the alias map contains exactly the five aliases in the composer-normalized order `AlFalaq`, `Crescent`, `Hijri`, `PrayerTimes`, `Qibla`, delete the old "Crescent and Hijri arrive in M3" negative assertions, and rename the test to `test_discovery_manifest_declares_provider_and_all_aliases()`.
 
 - [ ] **Step 2: Run it to verify it fails**
 
@@ -723,10 +723,10 @@ final class Crescent extends Facade
 ```json
 "aliases": {
     "AlFalaq": "AlFalaq\\Laravel\\Facades\\AlFalaq",
-    "PrayerTimes": "AlFalaq\\Laravel\\Facades\\PrayerTimes",
-    "Qibla": "AlFalaq\\Laravel\\Facades\\Qibla",
     "Crescent": "AlFalaq\\Laravel\\Facades\\Crescent",
-    "Hijri": "AlFalaq\\Laravel\\Facades\\Hijri"
+    "Hijri": "AlFalaq\\Laravel\\Facades\\Hijri",
+    "PrayerTimes": "AlFalaq\\Laravel\\Facades\\PrayerTimes",
+    "Qibla": "AlFalaq\\Laravel\\Facades\\Qibla"
 }
 ```
 

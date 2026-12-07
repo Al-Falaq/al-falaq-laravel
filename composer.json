@@ -53,6 +53,8 @@
         "laravel": {
             "aliases": {
                 "AlFalaq": "AlFalaq\\Laravel\\Facades\\AlFalaq",
+                "Crescent": "AlFalaq\\Laravel\\Facades\\Crescent",
+                "Hijri": "AlFalaq\\Laravel\\Facades\\Hijri",
                 "PrayerTimes": "AlFalaq\\Laravel\\Facades\\PrayerTimes",
                 "Qibla": "AlFalaq\\Laravel\\Facades\\Qibla"
             },
