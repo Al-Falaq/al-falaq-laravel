@@ -47,7 +47,7 @@ tests/BoundaryTest.php        Task 7
 README.md                     Task 8  – implementation-status note
 ```
 
-Facade classes (`src/Facades/`) and the 5 aliases are declared in the discovery manifest in Task 1 but the classes arrive in M1/M3; no M0 test loads them. `AlFalaqService`, `AlFalaqManager`, and all service/facade bindings arrive in M1–M3.
+Facade classes (`src/Facades/`) and their 5 aliases arrive together in M1/M3; M0 declares the provider only so no alias points at a missing class. `AlFalaqService`, `AlFalaqManager`, and all service/facade bindings also arrive in M1–M3.
 
 ---
 
@@ -100,14 +100,7 @@ Facade classes (`src/Facades/`) and the 5 aliases are declared in the discovery 
         "laravel": {
             "providers": [
                 "AlFalaq\\Laravel\\AlFalaqServiceProvider"
-            ],
-            "aliases": {
-                "AlFalaq": "AlFalaq\\Laravel\\Facades\\AlFalaq",
-                "PrayerTimes": "AlFalaq\\Laravel\\Facades\\PrayerTimes",
-                "Qibla": "AlFalaq\\Laravel\\Facades\\Qibla",
-                "Crescent": "AlFalaq\\Laravel\\Facades\\Crescent",
-                "Hijri": "AlFalaq\\Laravel\\Facades\\Hijri"
-            }
+            ]
         }
     },
     "minimum-stability": "stable",
@@ -115,7 +108,9 @@ Facade classes (`src/Facades/`) and the 5 aliases are declared in the discovery 
 }
 ```
 
-`larastan/larastan` is declared because PHPStan max must understand Laravel's container/facade types; it is a dev-only refinement allowed by DESIGN §4.2 ("final constraints are verified during implementation"). If Composer cannot resolve `^3.0` against PHPStan 2, widen to the version Compatible with `phpstan/phpstan` ^2 and record the change in the commit message.
+`larastan/larastan` is declared because PHPStan max must understand Laravel's container/facade types; it is a dev-only refinement allowed by DESIGN §4.2 ("final constraints are verified during implementation").
+
+The five `extra.laravel.aliases` from DESIGN §4.2 are **not** declared in M0: their facade classes arrive in M1/M3, and an alias pointing at a missing class throws under Laravel's alias loader. The aliases are staged into the manifest together with their classes; M0 advertises the provider only.
 
 - [ ] **Step 2: Write `phpunit.xml.dist`**
 
@@ -161,6 +156,7 @@ parameters:
     level: max
     paths:
         - src
+        - tests
 ```
 
 - [ ] **Step 4: Install dependencies and verify constraints**
@@ -245,6 +241,9 @@ use Orchestra\Testbench\TestCase as Orchestra;
 
 abstract class TestCase extends Orchestra
 {
+    /** @var Application */
+    protected $app;
+
     /**
      * @param  Application  $app
      * @return array<int, class-string>
@@ -255,7 +254,7 @@ abstract class TestCase extends Orchestra
     }
 
     /**
-     * M0 declares aliases in composer.json only; facade classes arrive in M1/M3.
+     * M0 declares no aliases; facade classes and their aliases arrive in M1/M3.
      *
      * @param  Application  $app
      * @return array<string, class-string>
@@ -269,7 +268,7 @@ abstract class TestCase extends Orchestra
 
 - [ ] **Step 3: Verify the config is pure data and syntactically valid**
 
-Run: `php -l config/alfalaq.php && php -l tests/TestCase.php && php -r 'var_export(require "config/alfalaq.php");' > /dev/null`
+Run: `php -l config/alfalaq.php && php -l tests/TestCase.php && php -r 'require "vendor/autoload.php"; var_export(require "config/alfalaq.php");' > /dev/null`
 Expected: no syntax errors, no fatal error, no output to stderr. The `var_export` proves `config:cache` serialisability.
 
 - [ ] **Step 4: Commit**
@@ -305,22 +304,19 @@ final class DiscoveryTest extends TestCase
         self::assertNotNull($this->app->getProvider(AlFalaqServiceProvider::class));
     }
 
-    public function test_discovery_manifest_declares_provider_and_all_facade_aliases(): void
+    public function test_discovery_manifest_declares_provider_and_no_unimplemented_aliases(): void
     {
-        $path = dirname(__DIR__, 2).'/composer.json';
+        $path = dirname(__DIR__).'/composer.json';
+
+        /** @var array{extra: array{laravel: array{providers: array<int, class-string>, aliases?: array<string, class-string>}}} $manifest */
         $manifest = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
 
-        self::assertContains(
-            AlFalaqServiceProvider::class,
+        self::assertSame(
+            [AlFalaqServiceProvider::class],
             $manifest['extra']['laravel']['providers'],
         );
-        self::assertSame([
-            'AlFalaq' => 'AlFalaq\\Laravel\\Facades\\AlFalaq',
-            'PrayerTimes' => 'AlFalaq\\Laravel\\Facades\\PrayerTimes',
-            'Qibla' => 'AlFalaq\\Laravel\\Facades\\Qibla',
-            'Crescent' => 'AlFalaq\\Laravel\\Facades\\Crescent',
-            'Hijri' => 'AlFalaq\\Laravel\\Facades\\Hijri',
-        ], $manifest['extra']['laravel']['aliases']);
+        // Facade aliases are staged into the manifest with their classes in M1/M3.
+        self::assertArrayNotHasKey('aliases', $manifest['extra']['laravel']);
     }
 
     public function test_config_is_merged_at_registration(): void
@@ -452,6 +448,16 @@ final class ConfigurationTest extends TestCase
         $this->app->make(ConfigurationContract::class)->timezone();
     }
 
+    public function test_invalid_coordinates_throw_validation_exception_naming_the_key(): void
+    {
+        $this->app['config']->set('alfalaq.coordinates', ['not-a-number', 101.6869]);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('alfalaq.coordinates');
+
+        $this->app->make(ConfigurationContract::class)->coordinates();
+    }
+
     public function test_invalid_isha_rule_shape_throws_validation_exception_naming_the_key(): void
     {
         $this->app['config']->set('alfalaq.isha', ['type' => 'degrees', 'angle' => 18.0]);
@@ -552,6 +558,7 @@ use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerAdjustments;
 use AlFalaq\AlFalaq\SharedKernel\Exceptions\ValidationException;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
+use AlFalaq\Laravel\Factories\CoordinatesFactory;
 use Illuminate\Contracts\Config\Repository;
 
 final class AlFalaqConfiguration implements ConfigurationContract
@@ -681,12 +688,11 @@ final class AlFalaqConfiguration implements ConfigurationContract
             return null;
         }
 
-        if (! is_array($raw) || count($raw) !== 2
-            || ! array_key_exists(0, $raw) || ! array_key_exists(1, $raw)) {
+        if (! is_array($raw)) {
             throw $this->invalid('coordinates', $raw);
         }
 
-        return Coordinates::fromDegrees($raw[0], $raw[1]);
+        return CoordinatesFactory::fromPair($raw, 'alfalaq.coordinates');
     }
 
     public function timezone(): \DateTimeZone
@@ -814,6 +820,7 @@ final class AlFalaqConfiguration implements ConfigurationContract
             throw $this->invalid($key, $raw);
         }
 
+        /** @var array<string, mixed> $raw */
         return $raw;
     }
 
@@ -1052,8 +1059,8 @@ final class CalculationParametersFactory
     private function normalise(array $overrides): array
     {
         foreach (array_keys($overrides) as $key) {
-            if (! is_string($key) || ! in_array($key, self::KEYS, true)) {
-                throw new ValidationException(sprintf('Unknown parameters.%s override.', (string) $key));
+            if (! in_array($key, self::KEYS, true)) {
+                throw new ValidationException(sprintf('Unknown parameters.%s override.', $key));
             }
         }
 
@@ -1104,32 +1111,49 @@ final class CalculationParametersFactory
     /** @param array<string, mixed> $values */
     private function apply(CalculationParameters $parameters, array $values): CalculationParameters
     {
-        if (isset($values['madhab'])) {
-            $parameters = $parameters->withMadhab($values['madhab']);
+        $madhab = $values['madhab'] ?? null;
+        if ($madhab instanceof Madhab) {
+            $parameters = $parameters->withMadhab($madhab);
         }
-        if (isset($values['high_latitude_rule'])) {
-            $parameters = $parameters->withHighLatitudeRule($values['high_latitude_rule']);
+
+        $highLatitude = $values['high_latitude_rule'] ?? null;
+        if ($highLatitude instanceof HighLatitudeRule) {
+            $parameters = $parameters->withHighLatitudeRule($highLatitude);
         }
-        if (isset($values['polar_circle_rule'])) {
-            $parameters = $parameters->withPolarCircleRule($values['polar_circle_rule']);
+
+        $polarCircle = $values['polar_circle_rule'] ?? null;
+        if ($polarCircle instanceof PolarCircleRule) {
+            $parameters = $parameters->withPolarCircleRule($polarCircle);
         }
-        if (isset($values['fajr_angle'])) {
-            $parameters = $parameters->withFajrAngle($values['fajr_angle']);
+
+        $fajr = $values['fajr_angle'] ?? null;
+        if (is_int($fajr) || is_float($fajr)) {
+            $parameters = $parameters->withFajrAngle((float) $fajr);
         }
-        if (isset($values['isha'])) {
-            $parameters = $parameters->withIshaRule($values['isha']);
+
+        $isha = $values['isha'] ?? null;
+        if ($isha instanceof IshaRule) {
+            $parameters = $parameters->withIshaRule($isha);
         }
-        if (isset($values['maghrib'])) {
-            $parameters = $parameters->withMaghribRule($values['maghrib']);
+
+        $maghrib = $values['maghrib'] ?? null;
+        if ($maghrib instanceof MaghribRule) {
+            $parameters = $parameters->withMaghribRule($maghrib);
         }
-        if (isset($values['elevation_m'])) {
-            $parameters = $parameters->withElevationM($values['elevation_m']);
+
+        $elevation = $values['elevation_m'] ?? null;
+        if (is_int($elevation) || is_float($elevation)) {
+            $parameters = $parameters->withElevationM((float) $elevation);
         }
-        if (isset($values['ramadan'])) {
-            $parameters = $parameters->withRamadan((bool) $values['ramadan']);
+
+        $ramadan = $values['ramadan'] ?? null;
+        if (is_bool($ramadan)) {
+            $parameters = $parameters->withRamadan($ramadan);
         }
-        if (isset($values['adjustments'])) {
-            $parameters = $parameters->withAdjustments($values['adjustments']);
+
+        $adjustments = $values['adjustments'] ?? null;
+        if ($adjustments instanceof PrayerAdjustments) {
+            $parameters = $parameters->withAdjustments($adjustments);
         }
 
         return $parameters;
@@ -1247,7 +1271,8 @@ use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 final class CoordinatesFactory
 {
     /**
-     * @param array<int, mixed>|null $configDefault
+     * @param  array<int, mixed>|null  $value
+     * @param  array<int, mixed>|null  $configDefault
      */
     public function from(Coordinates|array|null $value, ?array $configDefault = null): ?Coordinates
     {
@@ -1256,16 +1281,18 @@ final class CoordinatesFactory
         }
 
         if ($value === null) {
-            return $configDefault === null ? null : $this->fromPair($configDefault, 'alfalaq.coordinates');
+            return $configDefault === null ? null : self::fromPair($configDefault, 'alfalaq.coordinates');
         }
 
-        return $this->fromPair($value, 'coordinates');
+        return self::fromPair($value, 'coordinates');
     }
 
     /**
-     * @param array<array-key, mixed> $pair
+     * Single source of truth for pair shape and numeric validation.
+     *
+     * @param  array<array-key, mixed>  $pair
      */
-    private function fromPair(array $pair, string $key): Coordinates
+    public static function fromPair(array $pair, string $key = 'coordinates'): Coordinates
     {
         if (count($pair) !== 2 || ! array_key_exists(0, $pair) || ! array_key_exists(1, $pair)) {
             throw new ValidationException(sprintf('Invalid %s: expected [latitude, longitude].', $key));
@@ -1534,16 +1561,20 @@ namespace AlFalaq\Laravel\Tests;
 
 use AlFalaq\AlFalaq\Hijri\Services\GregorianToHijriConverter;
 use AlFalaq\AlFalaq\Moon\Services\CrescentCalculator;
+use AlFalaq\AlFalaq\Prayer\Enums\Prayer;
 use AlFalaq\AlFalaq\Prayer\Services\NextPrayerResolver;
 use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
 use AlFalaq\AlFalaq\Prayer\Services\TimetableService;
 use AlFalaq\AlFalaq\Qibla\Services\QiblaCalculator;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\AlFalaqConfiguration;
 use AlFalaq\Laravel\Clock\LaravelClock;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
 use AlFalaq\Laravel\Contracts\Clock;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Factories\CoordinatesFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class BindingTest extends TestCase
 {
@@ -1565,9 +1596,9 @@ final class BindingTest extends TestCase
     }
 
     /**
-     * @dataProvider singletonBindings
      * @param class-string $abstract
      */
+    #[DataProvider('singletonBindings')]
     public function test_singleton_bindings_resolve_to_the_same_instance(string $abstract): void
     {
         $first = $this->app->make($abstract);
@@ -1593,6 +1624,30 @@ final class BindingTest extends TestCase
             $this->app->make(TimetableService::class),
         );
     }
+
+    public function test_timetable_honours_per_call_parameters(): void
+    {
+        $timetable = $this->app->make(TimetableService::class);
+        $factory = $this->app->make(CalculationParametersFactory::class);
+        $coordinates = Coordinates::fromDegrees(60.0, 17.0);
+
+        $configParameters = $factory->from();
+        $callParameters = $factory->from(['high_latitude_rule' => 'seventh_of_night']);
+
+        $configFajr = $timetable->monthly($coordinates, 2025, 6, $configParameters)[14]
+            ->timeFor(Prayer::FAJR)
+            ->format('H:i:s');
+        $callFajr = $timetable->monthly($coordinates, 2025, 6, $callParameters)[14]
+            ->timeFor(Prayer::FAJR)
+            ->format('H:i:s');
+        $derivedFajr = PrayerTimesCalculator::defaultFor($callParameters)
+            ->calculate($coordinates, CivilDate::fromYmd(2025, 6, 15), $callParameters)
+            ->timeFor(Prayer::FAJR)
+            ->format('H:i:s');
+
+        self::assertNotSame($configFajr, $callFajr);
+        self::assertSame($derivedFajr, $callFajr);
+    }
 }
 ```
 
@@ -1608,11 +1663,13 @@ namespace AlFalaq\Laravel\Tests;
 use AlFalaq\AlFalaq\Prayer\Enums\CalculationMethod;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
 
+use function Orchestra\Testbench\artisan;
+
 final class ConfigCacheTest extends TestCase
 {
     public function test_config_file_contains_only_serialisable_data(): void
     {
-        $path = dirname(__DIR__, 2).'/config/alfalaq.php';
+        $path = dirname(__DIR__).'/config/alfalaq.php';
         $source = (string) file_get_contents($path);
 
         self::assertStringNotContainsString('function (', $source);
@@ -1634,21 +1691,20 @@ final class ConfigCacheTest extends TestCase
     public function test_config_cache_command_succeeds_and_provider_still_resolves(): void
     {
         try {
-            $this->artisan('config:cache')->assertExitCode(0);
+            self::assertSame(0, artisan($this, 'config:cache'));
 
             self::assertSame(
                 CalculationMethod::JAKIM,
                 $this->app->make(ConfigurationContract::class)->method(),
             );
         } finally {
-            $this->artisan('config:clear')->assertExitCode(0);
+            self::assertSame(0, artisan($this, 'config:clear'));
         }
     }
 }
 ```
 
 `tempnam()` is used instead of a `data://` stream because `allow_url_include` is disabled by default; a real temp file round-trip proves `var_export` serialisability.
-```
 
 `tests/BoundaryTest.php`:
 
@@ -1659,6 +1715,8 @@ declare(strict_types=1);
 
 namespace AlFalaq\Laravel\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+
 final class BoundaryTest extends TestCase
 {
     /**
@@ -1666,10 +1724,14 @@ final class BoundaryTest extends TestCase
      */
     public static function sourceFiles(): array
     {
-        $root = dirname(__DIR__, 2).'/src';
+        $root = dirname(__DIR__).'/src';
         $files = [];
 
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root)) as $file) {
+            if (! $file instanceof \SplFileInfo) {
+                continue;
+            }
+
             if ($file->isFile() && $file->getExtension() === 'php') {
                 $files[$file->getPathname()] = [$file->getPathname()];
             }
@@ -1678,9 +1740,7 @@ final class BoundaryTest extends TestCase
         return $files;
     }
 
-    /**
-     * @dataProvider sourceFiles
-     */
+    #[DataProvider('sourceFiles')]
     public function test_source_never_imports_internals_or_framework_types_into_core(string $path): void
     {
         $source = (string) file_get_contents($path);
@@ -1739,7 +1799,10 @@ final class AlFalaqServiceProvider extends ServiceProvider
         $this->app->singleton(CalculationParametersFactory::class);
         $this->app->singleton(CoordinatesFactory::class);
 
-        $this->app->singleton(NextPrayerResolver::class, fn (): NextPrayerResolver => NextPrayerResolver::default());
+        $this->app->singleton(
+            NextPrayerResolver::class,
+            fn (): NextPrayerResolver => NextPrayerResolver::default(),
+        );
         $this->app->singleton(
             QiblaCalculator::class,
             function (Container $app): QiblaCalculator {
@@ -1748,24 +1811,30 @@ final class AlFalaqServiceProvider extends ServiceProvider
                     : QiblaCalculator::default();
             },
         );
-        $this->app->singleton(CrescentCalculator::class, fn (): CrescentCalculator => CrescentCalculator::default());
+        $this->app->singleton(
+            CrescentCalculator::class,
+            fn (): CrescentCalculator => CrescentCalculator::default(),
+        );
         $this->app->singleton(
             GregorianToHijriConverter::class,
             fn (): GregorianToHijriConverter => GregorianToHijriConverter::default(),
         );
 
-        // D08: parameter-derived calculators must never be singletons.
+        // D08: parameter-derived calculators must never be singletons. This binding
+        // is a config-derived convenience only; per-call calculations must use
+        // ::defaultFor($params) with the caller's parameters.
         $this->app->bind(
             PrayerTimesCalculator::class,
             fn (Container $app): PrayerTimesCalculator => PrayerTimesCalculator::defaultFor(
                 $app->make(CalculationParametersFactory::class)->from(),
             ),
         );
+        // No injected calculator: core TimetableService::monthly() derives its
+        // strategies from the per-call CalculationParameters (D08). M1 services
+        // must pass parameters from CalculationParametersFactory::from().
         $this->app->bind(
             TimetableService::class,
-            fn (Container $app): TimetableService => new TimetableService(
-                $app->make(PrayerTimesCalculator::class),
-            ),
+            fn (): TimetableService => TimetableService::default(),
         );
     }
 
@@ -1810,7 +1879,7 @@ Run: `vendor/bin/pint --test`
 Expected: no style violations. If Pint reports changes, run `vendor/bin/pint` once, review the diff, then re-run `--test`.
 
 Run: `vendor/bin/phpstan analyse --no-progress`
-Expected: no errors at level max. Fix real type errors in `src/`. If the only errors are Laravel dynamic-facade types, add a narrow `ignoreErrors` entry with an explanatory comment in `phpstan.neon.dist` — never a blanket ignore and never a level reduction.
+Expected: no errors at level max across both `src/` and `tests/`. Fix real type errors by narrowing (instanceof checks, typed `@var`, explicit `@param` shapes). Never add a blanket ignore and never lower the level. The base `TestCase` narrows `$app` to `Application` so tests can call `$this->app->make()` safely.
 
 Run: `composer validate --strict`
 Expected: `./composer.json is valid`.
@@ -1824,7 +1893,7 @@ Append a short section after the existing introduction:
 ```markdown
 ## Implementation status
 
-M0 (foundation) is implemented on branch `feat/m0-foundation`: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. Calculator facades and public API methods arrive in M1–M3 (see `DESIGN.md` §22). This package is not yet production-ready; do not depend on it until `v0.1.0` is tagged.
+M0 (foundation) is implemented on branch `feat/m0-foundation`: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. Facade classes and their aliases arrive with the facades in M1–M3, so no alias points at a missing class. Calculator facades and public API methods also arrive in M1–M3 (see `DESIGN.md` §22). This package is not yet production-ready; do not depend on it until `v0.1.0` is tagged.
 ```
 
 - [ ] **Step 3: Commit**
@@ -1854,3 +1923,19 @@ Three blockers were found and fixed inline before execution:
 3. Task 7's `ConfigCacheTest` required a `data://` stream (blocked by `allow_url_include=0`) and resolved the concrete class instead of the bound contract — switched to a temp-file round-trip and `ConfigurationContract`, with `config:clear` in `finally`.
 
 **Parallelism map:** `SEQUENTIAL: Task1 → Task2 → Task3 → Task4 → Task5 → Task6 → Task7 → Task8` — every task consumes classes or config produced by the previous ones. No parallelizable pairs in M0.
+
+### Post-execution sync (plan brought back in line with shipped code)
+
+The steps above now reflect what is actually on branch `feat/m0-foundation`, including these execution adaptations and review fixes:
+
+1. PHPUnit 13 removed docblock `@dataProvider`; tests use `#[DataProvider(...)]` attributes.
+2. Paths use `dirname(__DIR__)` — `dirname(__DIR__, 2)` overshot the package root.
+3. Task 2's config serialisability check requires `vendor/autoload.php` first.
+4. PHPStan max found real errors: `rawRule()` needed a typed `@var`, `apply()` needed `instanceof` narrowing, `CoordinatesFactory::from()` needed an iterable value type, and `normalise()` dropped an already-narrowed `is_string()` check.
+5. **Review fix — D08:** `TimetableService` is bound to `TimetableService::default()` (no injected calculator) so core derives strategies from per-call `CalculationParameters`; a 60°N regression test asserts the caller's `high_latitude_rule` changes Fajr. The `PrayerTimesCalculator` binding is documented as a config-derived convenience only.
+6. **Review fix — aliases:** the five facade aliases were removed from `extra.laravel`; they are staged with their classes in M1/M3. `DiscoveryTest` now asserts no aliases in M0.
+7. **Review fix — coordinates:** validation was unified in `CoordinatesFactory::fromPair()` (now public static with an error-key argument); `AlFalaqConfiguration::coordinates()` delegates to it so malformed config names `alfalaq.coordinates`.
+8. **Review fix — analysis coverage:** `phpstan.neon.dist` analyses `tests/` too; the base `TestCase` narrows `$app`, `ConfigCacheTest` uses Testbench's `artisan()` helper, and `BoundaryTest` narrows `SplFileInfo`.
+9. **Review fix — docs:** README now states quality gates are enforced, not planned.
+
+Evidence for the review fixes: `/tmp/opencode/repro_timetable.php` printed `22:53` vs `00:44`; `/tmp/opencode/repro_config.php` printed `Invalid latitude: expected finite float, got string` before the fix and `Invalid alfalaq.coordinates: expected numeric degrees` after; the alias threw `ErrorException: Class "AlFalaq\Laravel\Facades\PrayerTimes" not found`.
