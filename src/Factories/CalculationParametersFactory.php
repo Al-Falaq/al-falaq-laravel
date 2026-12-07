@@ -20,14 +20,14 @@ use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerAdjustments;
 use AlFalaq\AlFalaq\SharedKernel\Exceptions\ValidationException;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration;
 
-final class CalculationParametersFactory
+final readonly class CalculationParametersFactory
 {
     private const KEYS = [
         'method', 'madhab', 'high_latitude_rule', 'polar_circle_rule',
         'fajr_angle', 'isha', 'maghrib', 'elevation_m', 'ramadan', 'adjustments',
     ];
 
-    public function __construct(private readonly AlFalaqConfiguration $configuration) {}
+    public function __construct(private AlFalaqConfiguration $configuration) {}
 
     /**
      * @param  array<string, mixed>  $overrides

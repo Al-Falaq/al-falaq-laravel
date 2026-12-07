@@ -41,11 +41,9 @@ final class AlFalaqServiceProvider extends ServiceProvider
         );
         $this->app->singleton(
             QiblaCalculator::class,
-            function (Container $app): QiblaCalculator {
-                return $app->make(ConfigurationContract::class)->qiblaModel() === 'wgs84'
-                    ? QiblaCalculator::wgs84()
-                    : QiblaCalculator::default();
-            },
+            fn (Container $app): QiblaCalculator => $app->make(ConfigurationContract::class)->qiblaModel() === 'wgs84'
+                ? QiblaCalculator::wgs84()
+                : QiblaCalculator::default(),
         );
         $this->app->singleton(
             CrescentCalculator::class,

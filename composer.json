@@ -1,9 +1,15 @@
 {
     "name": "al-falaq/laravel",
     "description": "Laravel bridge for al-falaq: configuration, clock, and container wiring only.",
-    "keywords": ["islam", "prayer-times", "laravel", "qibla", "hijri"],
-    "type": "library",
     "license": "MIT",
+    "type": "library",
+    "keywords": [
+        "islam",
+        "prayer-times",
+        "laravel",
+        "qibla",
+        "hijri"
+    ],
     "require": {
         "php": "^8.2",
         "al-falaq/al-falaq": "^0.5.0 || ^0.6.0",
@@ -11,12 +17,20 @@
         "illuminate/support": "^12.0 || ^13.0"
     },
     "require-dev": {
+        "ext-tokenizer": "*",
+        "ergebnis/composer-normalize": "^2.59",
+        "infection/infection": "^0.35",
         "larastan/larastan": "^3.0",
         "laravel/framework": "^12.0 || ^13.0",
         "laravel/pint": "^1.0",
         "orchestra/testbench": "^10.0 || ^11.0",
-        "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
+        "orchestra/testbench-core": "^10.0 || ^11.0",
+        "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0",
+        "rector/rector": "^2.9",
+        "shipmonk/composer-dependency-analyser": "^1.8"
     },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
     "autoload": {
         "psr-4": {
             "AlFalaq\\Laravel\\": "src/"
@@ -27,12 +41,11 @@
             "AlFalaq\\Laravel\\Tests\\": "tests/"
         }
     },
-    "scripts": {
-        "test": "phpunit --no-coverage",
-        "pint": "pint --test",
-        "stan": "phpstan analyse --no-progress"
-    },
     "config": {
+        "allow-plugins": {
+            "ergebnis/composer-normalize": true,
+            "infection/extension-installer": true
+        },
         "sort-packages": true
     },
     "extra": {
@@ -42,6 +55,28 @@
             ]
         }
     },
-    "minimum-stability": "stable",
-    "prefer-stable": true
+    "scripts": {
+        "ci": [
+            "@validate:strict",
+            "@normalize:check",
+            "@deps:analyse",
+            "@pint",
+            "@stan",
+            "@rector",
+            "@test",
+            "@test:coverage",
+            "@coverage:check",
+            "@infection"
+        ],
+        "coverage:check": "php tools/check-coverage.php build/coverage/clover.xml 95",
+        "deps:analyse": "composer-dependency-analyser",
+        "infection": "infection --min-msi=90 --no-progress",
+        "normalize:check": "composer normalize --dry-run",
+        "pint": "pint --test",
+        "rector": "rector process --dry-run --no-progress-bar",
+        "stan": "phpstan analyse --no-progress",
+        "test": "phpunit --no-coverage",
+        "test:coverage": "phpunit --coverage-clover=build/coverage/clover.xml --coverage-text",
+        "validate:strict": "composer validate --strict"
+    }
 }

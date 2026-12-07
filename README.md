@@ -160,7 +160,18 @@ Every value is a plain scalar or array, so `php artisan config:cache` is safe. T
 
 The package is tested with Orchestra Testbench against the supported Laravel versions. Tests assert that wrapper output is identical to calling the core services directly, that facades are mockable, that config is cache-safe, that a fake clock makes next-prayer tests deterministic, and that cache keys change when inputs or calculation versions change.
 
-Quality gates enforced in the repository: Pint (Laravel preset), PHPStan at max level over `src/` and `tests/`, PHPUnit, and `composer validate --strict`. Run them with `composer pint`, `composer stan`, `composer test`, and `composer validate --strict`.
+Quality gates are enforced locally and in GitHub Actions (`.github/workflows/ci.yml`):
+
+| Gate | Command | Threshold |
+|---|---|---|
+| Manifest hygiene | `composer validate:strict`, `composer normalize:check`, `composer deps:analyse` | clean |
+| Style and modernisation | `composer pint`, `composer rector` | clean |
+| Static analysis | `composer stan` | PHPStan max + Larastan, `src/` and `tests/` |
+| Architecture and docs | `composer test` | `GovernanceTest`: strict types, no debug calls, final classes, layering, contract docblocks, README PHP snippet syntax |
+| Line coverage | `composer test:coverage && composer coverage:check` | **95% minimum** |
+| Mutation score | `composer infection` | **90% MSI minimum** |
+
+The CI matrix covers PHP 8.2/Laravel 12 (`prefer-lowest`), PHP 8.3/Laravel 13 and PHP 8.4/Laravel 13 (`prefer-stable`). `composer ci` runs every gate locally.
 
 ## Documentation
 

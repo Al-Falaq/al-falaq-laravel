@@ -6,3 +6,7 @@ parameters:
     paths:
         - src
         - tests
+    checkMissingCallableSignature: true
+    checkTooWideThrowTypesInProtectedAndPublicMethods: true
+    exceptions:
+        reportUncheckedExceptionDeadCatch: true
