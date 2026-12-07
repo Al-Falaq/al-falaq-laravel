@@ -63,6 +63,16 @@ final class ConfigurationTest extends TestCase
         $this->app->make(ConfigurationContract::class)->timezone();
     }
 
+    public function test_invalid_coordinates_throw_validation_exception_naming_the_key(): void
+    {
+        $this->app['config']->set('alfalaq.coordinates', ['not-a-number', 101.6869]);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('alfalaq.coordinates');
+
+        $this->app->make(ConfigurationContract::class)->coordinates();
+    }
+
     public function test_invalid_isha_rule_shape_throws_validation_exception_naming_the_key(): void
     {
         $this->app['config']->set('alfalaq.isha', ['type' => 'degrees', 'angle' => 18.0]);

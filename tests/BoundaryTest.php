@@ -17,6 +17,10 @@ final class BoundaryTest extends TestCase
         $files = [];
 
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root)) as $file) {
+            if (! $file instanceof \SplFileInfo) {
+                continue;
+            }
+
             if ($file->isFile() && $file->getExtension() === 'php') {
                 $files[$file->getPathname()] = [$file->getPathname()];
             }

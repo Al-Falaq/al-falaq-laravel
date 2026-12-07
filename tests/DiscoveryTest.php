@@ -13,22 +13,19 @@ final class DiscoveryTest extends TestCase
         self::assertNotNull($this->app->getProvider(AlFalaqServiceProvider::class));
     }
 
-    public function test_discovery_manifest_declares_provider_and_all_facade_aliases(): void
+    public function test_discovery_manifest_declares_provider_and_no_unimplemented_aliases(): void
     {
         $path = dirname(__DIR__).'/composer.json';
+
+        /** @var array{extra: array{laravel: array{providers: array<int, class-string>, aliases?: array<string, class-string>}}} $manifest */
         $manifest = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
 
-        self::assertContains(
-            AlFalaqServiceProvider::class,
+        self::assertSame(
+            [AlFalaqServiceProvider::class],
             $manifest['extra']['laravel']['providers'],
         );
-        self::assertSame([
-            'AlFalaq' => 'AlFalaq\\Laravel\\Facades\\AlFalaq',
-            'PrayerTimes' => 'AlFalaq\\Laravel\\Facades\\PrayerTimes',
-            'Qibla' => 'AlFalaq\\Laravel\\Facades\\Qibla',
-            'Crescent' => 'AlFalaq\\Laravel\\Facades\\Crescent',
-            'Hijri' => 'AlFalaq\\Laravel\\Facades\\Hijri',
-        ], $manifest['extra']['laravel']['aliases']);
+        // Facade aliases are staged into the manifest with their classes in M1/M3.
+        self::assertArrayNotHasKey('aliases', $manifest['extra']['laravel']);
     }
 
     public function test_config_is_merged_at_registration(): void

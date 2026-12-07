@@ -6,10 +6,13 @@ namespace AlFalaq\Laravel\Tests;
 
 use AlFalaq\AlFalaq\Hijri\Services\GregorianToHijriConverter;
 use AlFalaq\AlFalaq\Moon\Services\CrescentCalculator;
+use AlFalaq\AlFalaq\Prayer\Enums\Prayer;
 use AlFalaq\AlFalaq\Prayer\Services\NextPrayerResolver;
 use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
 use AlFalaq\AlFalaq\Prayer\Services\TimetableService;
 use AlFalaq\AlFalaq\Qibla\Services\QiblaCalculator;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\AlFalaqConfiguration;
 use AlFalaq\Laravel\Clock\LaravelClock;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
@@ -65,5 +68,29 @@ final class BindingTest extends TestCase
             $this->app->make(TimetableService::class),
             $this->app->make(TimetableService::class),
         );
+    }
+
+    public function test_timetable_honours_per_call_parameters(): void
+    {
+        $timetable = $this->app->make(TimetableService::class);
+        $factory = $this->app->make(CalculationParametersFactory::class);
+        $coordinates = Coordinates::fromDegrees(60.0, 17.0);
+
+        $configParameters = $factory->from();
+        $callParameters = $factory->from(['high_latitude_rule' => 'seventh_of_night']);
+
+        $configFajr = $timetable->monthly($coordinates, 2025, 6, $configParameters)[14]
+            ->timeFor(Prayer::FAJR)
+            ->format('H:i:s');
+        $callFajr = $timetable->monthly($coordinates, 2025, 6, $callParameters)[14]
+            ->timeFor(Prayer::FAJR)
+            ->format('H:i:s');
+        $derivedFajr = PrayerTimesCalculator::defaultFor($callParameters)
+            ->calculate($coordinates, CivilDate::fromYmd(2025, 6, 15), $callParameters)
+            ->timeFor(Prayer::FAJR)
+            ->format('H:i:s');
+
+        self::assertNotSame($configFajr, $callFajr);
+        self::assertSame($derivedFajr, $callFajr);
     }
 }

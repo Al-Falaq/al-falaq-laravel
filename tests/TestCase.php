@@ -10,6 +10,9 @@ use Orchestra\Testbench\TestCase as Orchestra;
 
 abstract class TestCase extends Orchestra
 {
+    /** @var Application */
+    protected $app;
+
     /**
      * @param  Application  $app
      * @return array<int, class-string>

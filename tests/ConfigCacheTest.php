@@ -7,6 +7,8 @@ namespace AlFalaq\Laravel\Tests;
 use AlFalaq\AlFalaq\Prayer\Enums\CalculationMethod;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
 
+use function Orchestra\Testbench\artisan;
+
 final class ConfigCacheTest extends TestCase
 {
     public function test_config_file_contains_only_serialisable_data(): void
@@ -33,14 +35,14 @@ final class ConfigCacheTest extends TestCase
     public function test_config_cache_command_succeeds_and_provider_still_resolves(): void
     {
         try {
-            $this->artisan('config:cache')->assertExitCode(0);
+            self::assertSame(0, artisan($this, 'config:cache'));
 
             self::assertSame(
                 CalculationMethod::JAKIM,
                 $this->app->make(ConfigurationContract::class)->method(),
             );
         } finally {
-            $this->artisan('config:clear')->assertExitCode(0);
+            self::assertSame(0, artisan($this, 'config:clear'));
         }
     }
 }

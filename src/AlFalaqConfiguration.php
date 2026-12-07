@@ -20,6 +20,7 @@ use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerAdjustments;
 use AlFalaq\AlFalaq\SharedKernel\Exceptions\ValidationException;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
+use AlFalaq\Laravel\Factories\CoordinatesFactory;
 use Illuminate\Contracts\Config\Repository;
 
 final class AlFalaqConfiguration implements ConfigurationContract
@@ -149,12 +150,11 @@ final class AlFalaqConfiguration implements ConfigurationContract
             return null;
         }
 
-        if (! is_array($raw) || count($raw) !== 2
-            || ! array_key_exists(0, $raw) || ! array_key_exists(1, $raw)) {
+        if (! is_array($raw)) {
             throw $this->invalid('coordinates', $raw);
         }
 
-        return Coordinates::fromDegrees($raw[0], $raw[1]);
+        return CoordinatesFactory::fromPair($raw, 'alfalaq.coordinates');
     }
 
     public function timezone(): \DateTimeZone

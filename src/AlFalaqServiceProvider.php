@@ -56,18 +56,21 @@ final class AlFalaqServiceProvider extends ServiceProvider
             fn (): GregorianToHijriConverter => GregorianToHijriConverter::default(),
         );
 
-        // D08: parameter-derived calculators must never be singletons.
+        // D08: parameter-derived calculators must never be singletons. This binding
+        // is a config-derived convenience only; per-call calculations must use
+        // ::defaultFor($params) with the caller's parameters.
         $this->app->bind(
             PrayerTimesCalculator::class,
             fn (Container $app): PrayerTimesCalculator => PrayerTimesCalculator::defaultFor(
                 $app->make(CalculationParametersFactory::class)->from(),
             ),
         );
+        // No injected calculator: core TimetableService::monthly() derives its
+        // strategies from the per-call CalculationParameters (D08). M1 services
+        // must pass parameters from CalculationParametersFactory::from().
         $this->app->bind(
             TimetableService::class,
-            fn (Container $app): TimetableService => new TimetableService(
-                $app->make(PrayerTimesCalculator::class),
-            ),
+            fn (): TimetableService => TimetableService::default(),
         );
     }
 

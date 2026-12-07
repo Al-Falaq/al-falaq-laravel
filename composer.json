@@ -39,14 +39,7 @@
         "laravel": {
             "providers": [
                 "AlFalaq\\Laravel\\AlFalaqServiceProvider"
-            ],
-            "aliases": {
-                "AlFalaq": "AlFalaq\\Laravel\\Facades\\AlFalaq",
-                "PrayerTimes": "AlFalaq\\Laravel\\Facades\\PrayerTimes",
-                "Qibla": "AlFalaq\\Laravel\\Facades\\Qibla",
-                "Crescent": "AlFalaq\\Laravel\\Facades\\Crescent",
-                "Hijri": "AlFalaq\\Laravel\\Facades\\Hijri"
-            }
+            ]
         }
     },
     "minimum-stability": "stable",

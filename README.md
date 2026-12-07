@@ -160,7 +160,7 @@ Every value is a plain scalar or array, so `php artisan config:cache` is safe. T
 
 The package is tested with Orchestra Testbench against the supported Laravel versions. Tests assert that wrapper output is identical to calling the core services directly, that facades are mockable, that config is cache-safe, that a fake clock makes next-prayer tests deterministic, and that cache keys change when inputs or calculation versions change.
 
-Quality gates planned for the repository: Pint (Laravel preset), PHPStan at max level, PHPUnit, and `composer validate --strict`.
+Quality gates enforced in the repository: Pint (Laravel preset), PHPStan at max level over `src/` and `tests/`, PHPUnit, and `composer validate --strict`. Run them with `composer pint`, `composer stan`, `composer test`, and `composer validate --strict`.
 
 ## Documentation
 
