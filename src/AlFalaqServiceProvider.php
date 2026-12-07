@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace AlFalaq\Laravel;
 
+use AlFalaq\Laravel\Clock\LaravelClock;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
+use AlFalaq\Laravel\Contracts\Clock;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Factories\CoordinatesFactory;
 use Illuminate\Contracts\Config\Repository;
@@ -23,6 +25,7 @@ final class AlFalaqServiceProvider extends ServiceProvider
                 $app->make(Repository::class),
             ),
         );
+        $this->app->singleton(Clock::class, LaravelClock::class);
         $this->app->singleton(CalculationParametersFactory::class);
         $this->app->singleton(CoordinatesFactory::class);
     }
