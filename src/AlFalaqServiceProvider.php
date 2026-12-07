@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace AlFalaq\Laravel;
 
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
+use AlFalaq\Laravel\Factories\CalculationParametersFactory;
+use AlFalaq\Laravel\Factories\CoordinatesFactory;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\ServiceProvider;
@@ -21,6 +23,8 @@ final class AlFalaqServiceProvider extends ServiceProvider
                 $app->make(Repository::class),
             ),
         );
+        $this->app->singleton(CalculationParametersFactory::class);
+        $this->app->singleton(CoordinatesFactory::class);
     }
 
     public function boot(): void
