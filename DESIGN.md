@@ -569,7 +569,7 @@ use AlFalaq\Laravel\Facades\PrayerTimes;
 $schedule = AlFalaq::prayerTimes();
 
 // Focused facade, explicit location and per-request parameters.
-$schedule = PrayerTimes::for(
+$schedule = PrayerTimes::prayerTimes(
     coordinates: [3.1390, 101.6869],
     date: '2025-03-01',
     parameters: ['method' => 'jakim', 'madhab' => 'hanafi'],
