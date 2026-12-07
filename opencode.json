@@ -1,0 +1,8 @@
+{
+  "references": {
+    "al-falaq": {
+      "repository": "Al-Falaq/al-falaq",
+      "description": "Islamic astronomy library used as an integration dependency"
+    }
+  }
+}
