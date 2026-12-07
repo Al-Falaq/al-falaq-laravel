@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 namespace AlFalaq\Laravel\Services;
 
+use AlFalaq\AlFalaq\Hijri\Contracts\HijriCalendar;
+use AlFalaq\AlFalaq\Hijri\Contracts\OffsetStore;
+use AlFalaq\AlFalaq\Hijri\ValueObjects\HijriCalculationOutcome;
+use AlFalaq\AlFalaq\Hijri\ValueObjects\HijriDate;
+use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentEvaluationOutcome;
+use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentGeometry;
+use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentGeometryOutcome;
+use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentVerdict;
 use AlFalaq\AlFalaq\Prayer\ValueObjects\CalculationParameters;
 use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerCalculationOutcome;
 use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerSchedule;
@@ -21,6 +29,9 @@ final readonly class AlFalaqManager implements AlFalaqService
         private PrayerTimesService $prayerTimes,
         private QiblaService $qibla,
         private CalculationParametersFactory $parameters,
+        private CalendarRegistry $calendars,
+        private MoonService $moon,
+        private HijriService $hijri,
     ) {}
 
     /**
@@ -83,5 +94,100 @@ final readonly class AlFalaqManager implements AlFalaqService
     public function parameters(array $overrides = []): CalculationParameters
     {
         return $this->parameters->from($overrides);
+    }
+
+    /** Resolve a Hijri calendar by key through the registry. */
+    public function calendar(string $key): HijriCalendar
+    {
+        return $this->calendars->resolve($key);
+    }
+
+    /**
+     * Delegate sunset crescent geometry to the moon service.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     */
+    public function crescentGeometry(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        ?\DateTimeZone $zone = null,
+    ): CrescentGeometry {
+        return $this->moon->crescentGeometry($coordinates, $date, $zone);
+    }
+
+    /**
+     * Delegate criterion verdicts to the moon service.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     * @return array<string, CrescentVerdict>
+     */
+    public function crescentVerdicts(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        ?\DateTimeZone $zone = null,
+    ): array {
+        return $this->moon->crescentVerdicts($coordinates, $date, $zone);
+    }
+
+    /**
+     * Delegate one instant to the Hijri service.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     * @param  CalculationParameters|array<string, mixed>|null  $parameters
+     */
+    public function hijri(
+        \DateTimeInterface|string $instant,
+        string|HijriCalendar|null $calendar = null,
+        Coordinates|array|null $coordinates = null,
+        CalculationParameters|array|null $parameters = null,
+        bool $sunset = false,
+        ?OffsetStore $offsets = null,
+        ?\DateTimeZone $zone = null,
+    ): HijriDate {
+        return $this->hijri->hijri($instant, $calendar, $coordinates, $parameters, $sunset, $offsets, $zone);
+    }
+
+    /**
+     * Delegate sunset geometry with provenance to the moon service.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     */
+    public function crescentGeometryWithMetadata(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        ?\DateTimeZone $zone = null,
+    ): CrescentGeometryOutcome {
+        return $this->moon->crescentGeometryWithMetadata($coordinates, $date, $zone);
+    }
+
+    /**
+     * Delegate geometry and verdicts with provenance to the moon service.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     */
+    public function crescentEvaluationWithMetadata(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        ?\DateTimeZone $zone = null,
+    ): CrescentEvaluationOutcome {
+        return $this->moon->crescentEvaluationWithMetadata($coordinates, $date, $zone);
+    }
+
+    /**
+     * Delegate one instant with provenance to the Hijri service.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     * @param  CalculationParameters|array<string, mixed>|null  $parameters
+     */
+    public function hijriWithMetadata(
+        \DateTimeInterface|string $instant,
+        string|HijriCalendar|null $calendar = null,
+        Coordinates|array|null $coordinates = null,
+        CalculationParameters|array|null $parameters = null,
+        bool $sunset = false,
+        ?OffsetStore $offsets = null,
+        ?\DateTimeZone $zone = null,
+    ): HijriCalculationOutcome {
+        return $this->hijri->hijriWithMetadata($instant, $calendar, $coordinates, $parameters, $sunset, $offsets, $zone);
     }
 }

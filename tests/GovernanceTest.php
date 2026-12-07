@@ -238,7 +238,24 @@ PHP;
         }
     }
 
-    public function test_m1_services_and_facades_have_prose_docblocks(): void
+    public function test_staged_contract_methods_match_m1_plus_m3(): void
+    {
+        $expected = [
+            'prayerTimes', 'prayerTimesWithMetadata', 'qibla', 'qiblaWithMetadata', 'parameters',
+            'calendar', 'crescentGeometry', 'crescentVerdicts', 'hijri',
+            'crescentGeometryWithMetadata', 'crescentEvaluationWithMetadata', 'hijriWithMetadata',
+        ];
+        $actual = array_map(
+            static fn (ReflectionMethod $method): string => $method->getName(),
+            (new ReflectionClass(AlFalaqService::class))->getMethods(ReflectionMethod::IS_PUBLIC),
+        );
+        sort($expected);
+        sort($actual);
+
+        self::assertSame($expected, $actual, 'M2 methods must not appear before M2 is implemented.');
+    }
+
+    public function test_services_and_facades_have_prose_docblocks(): void
     {
         $root = dirname(__DIR__).'/src';
 
