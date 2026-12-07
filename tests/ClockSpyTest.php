@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace AlFalaq\Laravel\Tests;
 
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\Laravel\AlFalaqServiceProvider;
 use AlFalaq\Laravel\Contracts\AlFalaqService;
 use AlFalaq\Laravel\Contracts\Clock;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Factories\CoordinatesFactory;
+use AlFalaq\Laravel\Services\CalendarRegistry;
 use AlFalaq\Laravel\Services\CivilDateResolver;
+use AlFalaq\Laravel\Services\MoonService;
 use AlFalaq\Laravel\Services\PrayerTimesService;
 use AlFalaq\Laravel\Services\QiblaService;
 use AlFalaq\Laravel\Tests\Doubles\SpyClock;
@@ -45,9 +48,11 @@ final class ClockSpyTest extends TestCase
 
         $this->app->make(CalculationParametersFactory::class);
         $this->app->make(CoordinatesFactory::class);
+        $this->app->make(CalendarRegistry::class);
         $this->app->make(CivilDateResolver::class);
         $this->app->make(PrayerTimesService::class);
         $this->app->make(QiblaService::class);
+        $this->app->make(MoonService::class);
         $this->app->make(AlFalaqService::class);
 
         self::assertSame(0, SpyClock::$calls);
@@ -56,6 +61,20 @@ final class ClockSpyTest extends TestCase
     public function test_omitted_date_reads_the_clock_exactly_once(): void
     {
         $this->app->make(CivilDateResolver::class)->resolve(null);
+
+        self::assertSame(1, SpyClock::$calls);
+    }
+
+    public function test_crescent_with_explicit_date_never_reads_the_clock(): void
+    {
+        $this->app->make(MoonService::class)->crescentGeometry(date: CivilDate::fromYmd(2025, 3, 1));
+
+        self::assertSame(0, SpyClock::$calls);
+    }
+
+    public function test_crescent_with_omitted_date_reads_the_clock_exactly_once(): void
+    {
+        $this->app->make(MoonService::class)->crescentGeometry();
 
         self::assertSame(1, SpyClock::$calls);
     }
