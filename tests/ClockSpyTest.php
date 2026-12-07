@@ -12,6 +12,7 @@ use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Factories\CoordinatesFactory;
 use AlFalaq\Laravel\Services\CalendarRegistry;
 use AlFalaq\Laravel\Services\CivilDateResolver;
+use AlFalaq\Laravel\Services\HijriService;
 use AlFalaq\Laravel\Services\MoonService;
 use AlFalaq\Laravel\Services\PrayerTimesService;
 use AlFalaq\Laravel\Services\QiblaService;
@@ -53,6 +54,7 @@ final class ClockSpyTest extends TestCase
         $this->app->make(PrayerTimesService::class);
         $this->app->make(QiblaService::class);
         $this->app->make(MoonService::class);
+        $this->app->make(HijriService::class);
         $this->app->make(AlFalaqService::class);
 
         self::assertSame(0, SpyClock::$calls);
@@ -77,5 +79,12 @@ final class ClockSpyTest extends TestCase
         $this->app->make(MoonService::class)->crescentGeometry();
 
         self::assertSame(1, SpyClock::$calls);
+    }
+
+    public function test_hijri_conversion_never_reads_the_clock(): void
+    {
+        $this->app->make(HijriService::class)->hijri('2025-03-01 12:00:00');
+
+        self::assertSame(0, SpyClock::$calls);
     }
 }

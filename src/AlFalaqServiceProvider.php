@@ -19,6 +19,7 @@ use AlFalaq\Laravel\Factories\CoordinatesFactory;
 use AlFalaq\Laravel\Services\AlFalaqManager;
 use AlFalaq\Laravel\Services\CalendarRegistry;
 use AlFalaq\Laravel\Services\CivilDateResolver;
+use AlFalaq\Laravel\Services\HijriService;
 use AlFalaq\Laravel\Services\MoonService;
 use AlFalaq\Laravel\Services\PrayerTimesService;
 use AlFalaq\Laravel\Services\QiblaService;
@@ -60,6 +61,7 @@ final class AlFalaqServiceProvider extends ServiceProvider
         $this->app->singleton(PrayerTimesService::class);
         $this->app->singleton(QiblaService::class);
         $this->app->singleton(MoonService::class);
+        $this->app->singleton(HijriService::class);
         $this->app->singleton(AlFalaqService::class, AlFalaqManager::class);
 
         $this->app->singleton(
