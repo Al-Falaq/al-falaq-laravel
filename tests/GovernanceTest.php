@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlFalaq\Laravel\Tests;
 
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration;
+use AlFalaq\Laravel\Contracts\AlFalaqService;
 use AlFalaq\Laravel\Contracts\Clock;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
@@ -194,6 +195,7 @@ PHP;
     {
         return [
             AlFalaqConfiguration::class => [AlFalaqConfiguration::class],
+            AlFalaqService::class => [AlFalaqService::class],
             Clock::class => [Clock::class],
         ];
     }
