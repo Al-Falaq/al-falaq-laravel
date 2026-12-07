@@ -49,10 +49,23 @@ final class PrayerTimesServiceTest extends TestCase
             ['high_latitude_rule' => 'seventh_of_night'],
         );
 
+        $expected = PrayerTimesCalculator::defaultFor(
+            $this->app->make(CalculationParametersFactory::class)->from([
+                'high_latitude_rule' => 'seventh_of_night',
+            ]),
+        )->calculate(
+            $coordinates,
+            $date,
+            $this->app->make(CalculationParametersFactory::class)->from([
+                'high_latitude_rule' => 'seventh_of_night',
+            ]),
+        )->timeFor(Prayer::FAJR)->format('H:i:s');
+
         self::assertNotSame(
             $configured->timeFor(Prayer::FAJR)->format('H:i:s'),
             $overridden->timeFor(Prayer::FAJR)->format('H:i:s'),
         );
+        self::assertSame($expected, $overridden->timeFor(Prayer::FAJR)->format('H:i:s'));
     }
 
     public function test_metadata_sibling_returns_the_core_outcome(): void

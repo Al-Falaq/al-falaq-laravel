@@ -903,6 +903,8 @@ final class FacadeTest extends TestCase
             $this->app->make(\AlFalaq\Laravel\Factories\CalculationParametersFactory::class)->from(),
         );
 
+        // Concrete services are final; double a partial of a real instance.
+        PrayerTimes::swap(Mockery::mock($this->app->make(PrayerTimesService::class))->makePartial());
         PrayerTimes::shouldReceive('prayerTimes')->once()->andReturn($schedule);
 
         self::assertSame($schedule, PrayerTimes::prayerTimes());
@@ -1260,5 +1262,5 @@ git commit -m "feat(m1): add parity suite and update facade documentation"
 - `composer ci` green on PHP 8.4, and the CI matrix green for PHP 8.2/Laravel 12 and PHP 8.3–8.4/Laravel 13.
 - `AlFalaqService` declares exactly the five M1 methods; no M2/M3 method appears.
 - `extra.laravel.aliases` declares exactly `AlFalaq`, `PrayerTimes`, `Qibla`.
-- Wrapper outputs are identical to direct core calls; facades resolve and are mockable.
+- Wrapper outputs are identical to direct core calls; facades resolve and are mockable via a partial-instance swap of their final services.
 - No core repository file is modified.

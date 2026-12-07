@@ -14,6 +14,7 @@ use AlFalaq\Laravel\Contracts\AlFalaqConfiguration;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Factories\CoordinatesFactory;
 
+/** Resolves single-day prayer schedules from configured or caller inputs. */
 final readonly class PrayerTimesService
 {
     public function __construct(
@@ -24,6 +25,8 @@ final readonly class PrayerTimesService
     ) {}
 
     /**
+     * Resolve one day of prayer instants in UTC.
+     *
      * @param  Coordinates|array<int, mixed>|null  $coordinates
      * @param  CalculationParameters|array<string, mixed>|null  $parameters
      */
@@ -43,6 +46,8 @@ final readonly class PrayerTimesService
     }
 
     /**
+     * Resolve one day of prayer instants with opt-in provenance.
+     *
      * @param  Coordinates|array<int, mixed>|null  $coordinates
      * @param  CalculationParameters|array<string, mixed>|null  $parameters
      */

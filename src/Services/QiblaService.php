@@ -12,20 +12,30 @@ use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration;
 use AlFalaq\Laravel\Factories\CoordinatesFactory;
 
+/** Resolves Qibla bearing and distance using the configured or requested model. */
 final readonly class QiblaService
 {
     public function __construct(
         private AlFalaqConfiguration $configuration,
         private CoordinatesFactory $coordinates,
+        private QiblaCalculator $defaultCalculator,
     ) {}
 
-    /** @param  Coordinates|array<int, mixed>|null  $coordinates */
+    /**
+     * Compute the Qibla result for an observer.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     */
     public function qibla(Coordinates|array|null $coordinates = null, ?string $model = null): QiblaResult
     {
         return $this->calculator($model)->calculate($this->observer($coordinates));
     }
 
-    /** @param  Coordinates|array<int, mixed>|null  $coordinates */
+    /**
+     * Compute the Qibla result with opt-in provenance.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     */
     public function qiblaWithMetadata(
         Coordinates|array|null $coordinates = null,
         ?string $model = null,
@@ -35,16 +45,27 @@ final readonly class QiblaService
 
     private function calculator(?string $model): QiblaCalculator
     {
-        $model ??= $this->configuration->qiblaModel();
+        $configured = $this->configuration->qiblaModel();
+        $model ??= $configured;
+
+        // The configured path uses the container binding so applications can
+        // override it; an explicit per-call model stays self-contained.
+        if ($model === $configured) {
+            return $this->defaultCalculator;
+        }
 
         return match ($model) {
             'spherical' => QiblaCalculator::default(),
             'wgs84' => QiblaCalculator::wgs84(),
-            default => throw new ValidationException(sprintf('Invalid qibla model: %s.', $model)),
+            default => throw new ValidationException(sprintf('Invalid alfalaq.qibla: %s.', $model)),
         };
     }
 
-    /** @param  Coordinates|array<int, mixed>|null  $coordinates */
+    /**
+     * Resolve the observer location from the call or config.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     */
     private function observer(Coordinates|array|null $coordinates): Coordinates
     {
         return $this->coordinates->requireCoordinates($coordinates, $this->configuration->coordinates());

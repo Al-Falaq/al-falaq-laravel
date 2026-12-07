@@ -57,10 +57,17 @@ final class ParityTest extends TestCase
         $date = $this->date();
         $parameters = $this->app->make(CalculationParametersFactory::class)->from(['method' => 'jakim']);
 
+        $expected = PrayerTimesCalculator::defaultFor($parameters)
+            ->calculateWithMetadata($coordinates, $date, $parameters)->toArray();
+
         self::assertSame(
-            PrayerTimesCalculator::defaultFor($parameters)
-                ->calculateWithMetadata($coordinates, $date, $parameters)->toArray(),
+            $expected,
             $this->app->make(PrayerTimesService::class)
+                ->prayerTimesWithMetadata($coordinates, $date, $parameters)->toArray(),
+        );
+        self::assertSame(
+            $expected,
+            $this->app->make(AlFalaqService::class)
                 ->prayerTimesWithMetadata($coordinates, $date, $parameters)->toArray(),
         );
     }
@@ -74,6 +81,14 @@ final class ParityTest extends TestCase
             $this->app->make(QiblaService::class)->qibla($coordinates)->toArray(),
         );
         self::assertSame(
+            QiblaCalculator::default()->calculate($coordinates)->toArray(),
+            $this->app->make(AlFalaqService::class)->qibla($coordinates)->toArray(),
+        );
+        self::assertSame(
+            QiblaCalculator::wgs84()->calculate($coordinates)->toArray(),
+            $this->app->make(QiblaService::class)->qibla($coordinates, 'wgs84')->toArray(),
+        );
+        self::assertSame(
             QiblaCalculator::wgs84()->calculate($coordinates)->toArray(),
             $this->app->make(AlFalaqService::class)->qibla($coordinates, 'wgs84')->toArray(),
         );
@@ -83,9 +98,15 @@ final class ParityTest extends TestCase
     {
         $coordinates = $this->coordinates();
 
+        $expected = QiblaCalculator::wgs84()->calculateWithMetadata($coordinates)->toArray();
+
         self::assertSame(
-            QiblaCalculator::wgs84()->calculateWithMetadata($coordinates)->toArray(),
+            $expected,
             $this->app->make(QiblaService::class)->qiblaWithMetadata($coordinates, 'wgs84')->toArray(),
+        );
+        self::assertSame(
+            $expected,
+            $this->app->make(AlFalaqService::class)->qiblaWithMetadata($coordinates, 'wgs84')->toArray(),
         );
     }
 }

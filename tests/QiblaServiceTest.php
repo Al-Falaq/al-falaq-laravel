@@ -7,6 +7,7 @@ namespace AlFalaq\Laravel\Tests;
 use AlFalaq\AlFalaq\Qibla\Services\QiblaCalculator;
 use AlFalaq\AlFalaq\SharedKernel\Exceptions\ValidationException;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
+use AlFalaq\Laravel\Contracts\AlFalaqService;
 use AlFalaq\Laravel\Services\QiblaService;
 
 final class QiblaServiceTest extends TestCase
@@ -40,6 +41,16 @@ final class QiblaServiceTest extends TestCase
             QiblaCalculator::wgs84()->calculate($coordinates)->toArray(),
             $this->app->make(QiblaService::class)->qibla($coordinates)->toArray(),
         );
+    }
+
+    public function test_configured_model_honours_the_container_binding(): void
+    {
+        $this->app->instance(QiblaCalculator::class, QiblaCalculator::wgs84());
+        $coordinates = Coordinates::fromDegrees(3.1390, 101.6869);
+        $expected = QiblaCalculator::wgs84()->calculate($coordinates)->toArray();
+
+        self::assertSame($expected, $this->app->make(QiblaService::class)->qibla($coordinates)->toArray());
+        self::assertSame($expected, $this->app->make(AlFalaqService::class)->qibla($coordinates)->toArray());
     }
 
     public function test_metadata_sibling_returns_the_core_outcome(): void

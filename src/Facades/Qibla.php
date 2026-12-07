@@ -10,6 +10,8 @@ use AlFalaq\Laravel\Services\QiblaService;
 use Illuminate\Support\Facades\Facade;
 
 /**
+ * Thin front door to the focused Qibla service.
+ *
  * @method static QiblaResult qibla(\AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates|array<int, mixed>|null $coordinates = null, ?string $model = null)
  * @method static QiblaCalculationOutcome qiblaWithMetadata(\AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates|array<int, mixed>|null $coordinates = null, ?string $model = null)
  *

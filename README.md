@@ -10,7 +10,7 @@ It is a **thin adapter**: all astronomy is performed by al-falaq itself. This pa
 
 ## Implementation status
 
-M0 (foundation) is implemented on branch `feat/m0-foundation`: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. M1 is implemented on branch `feat/m1-prayer-qibla`: single-day prayer times, Qibla, the aggregate `AlFalaqService` contract, and the `AlFalaq` / `PrayerTimes` / `Qibla` facades (see `DESIGN.md` §22). The `Crescent`/`Hijri` facades, monthly timetable and caching remain M2/M3. This package is not yet production-ready; do not depend on it until `v0.1.0` is tagged.
+M0 (foundation) shipped: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. M1 ships single-day prayer times, Qibla, the aggregate `AlFalaqService` contract, and the `AlFalaq` / `PrayerTimes` / `Qibla` facades (see `DESIGN.md` §22). The `Crescent`/`Hijri` facades, monthly timetable and caching remain M2/M3. This package is not yet production-ready; do not depend on it until `v0.1.0` is tagged.
 
 ## Why this package exists
 
@@ -20,7 +20,7 @@ This package does that wiring once, idiomatically, and keeps the core's rules in
 
 - **Configuration first** — one publishable `config/alfalaq.php` drives defaults.
 - **Container-friendly** — typed services, singletons only where they are safe, per-call calculators where parameters vary.
-- **Facades with a purpose** — `AlFalaq`, `PrayerTimes`, and `Qibla` are available now as thin, mockable front doors to the same services; `Crescent` and `Hijri` are planned for M3. They are not a parallel implementation.
+- **Facades with a purpose** — `AlFalaq`, `PrayerTimes`, and `Qibla` are available now as thin front doors to the same services; `Crescent` and `Hijri` are planned for M3. They are not a parallel implementation. To mock one, swap a partial of its final service: `PrayerTimes::swap(Mockery::mock(app(PrayerTimesService::class))->makePartial())`.
 - **Framework-accurate time** — Carbon is converted to core value objects at the edge; the core never sees Carbon or PHP's default timezone.
 - **Deterministic caching** — optional monthly-timetable caching keyed by the complete inputs *and* the calculation versions, so an algorithm change can never serve a stale row.
 - **Your results stay core results** — every public method returns the original al-falaq value objects and envelopes; provenance is opt-in through explicit `*WithMetadata()` siblings.
@@ -84,7 +84,8 @@ Per-call parameters always derive the calculator through `PrayerTimesCalculator:
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Facades\Qibla;
 
-$bearing = Qibla::qibla(Coordinates::fromDegrees(3.1390, 101.6869));
+$qibla = Qibla::qibla(Coordinates::fromDegrees(3.1390, 101.6869));
+$direction = $qibla->direction; // degrees from true north
 $precise = Qibla::qibla(model: 'wgs84');
 ```
 

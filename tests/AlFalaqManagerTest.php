@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AlFalaq\Laravel\Tests;
 
-use AlFalaq\AlFalaq\Prayer\ValueObjects\CalculationParameters;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\Laravel\Contracts\AlFalaqService;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
@@ -44,6 +43,6 @@ final class AlFalaqManagerTest extends TestCase
             $this->app->make(CalculationParametersFactory::class)->from($overrides),
             $manager->parameters($overrides),
         );
-        self::assertInstanceOf(CalculationParameters::class, $manager->parameters());
+        self::assertSame('hanafi', $manager->parameters($overrides)->toArray()['madhab']);
     }
 }

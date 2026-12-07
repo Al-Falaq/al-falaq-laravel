@@ -13,6 +13,8 @@ use AlFalaq\Laravel\Contracts\AlFalaqService;
 use Illuminate\Support\Facades\Facade;
 
 /**
+ * Thin front door to the aggregate AlFalaqService contract.
+ *
  * @method static PrayerSchedule prayerTimes(\AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates|array<int, mixed>|null $coordinates = null, \DateTimeInterface|string|\AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate|null $date = null, CalculationParameters|array<string, mixed>|null $parameters = null, ?\DateTimeZone $zone = null)
  * @method static PrayerCalculationOutcome prayerTimesWithMetadata(\AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates|array<int, mixed>|null $coordinates = null, \DateTimeInterface|string|\AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate|null $date = null, CalculationParameters|array<string, mixed>|null $parameters = null, ?\DateTimeZone $zone = null)
  * @method static QiblaResult qibla(\AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates|array<int, mixed>|null $coordinates = null, ?string $model = null)

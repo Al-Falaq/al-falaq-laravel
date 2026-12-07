@@ -35,7 +35,7 @@ A Laravel developer can:
 3. Ask `AlFalaq::prayerTimes(...)` or inject a typed service and receive the **same** `PrayerSchedule` the core would return.
 4. Work naturally with Carbon without ever passing Carbon into the domain.
 5. Read provenance through explicit `WithMetadata` methods when auditing is needed.
-6. Mock the facade in tests with `AlFalaq::shouldReceive(...)`.
+6. Mock a facade in tests by swapping a partial of its final service: `PrayerTimes::swap(Mockery::mock(app(PrayerTimesService::class))->makePartial())`. `shouldReceive()` alone cannot double a final class.
 7. Upgrade the core library and never receive a timetable computed by an older algorithm.
 
 ---
@@ -343,6 +343,7 @@ return [
 | `AlFalaq\Laravel\Contracts\AlFalaqConfiguration` | singleton | `AlFalaqConfiguration` | Lazy typed reader |
 | `AlFalaq\Laravel\Factories\CalculationParametersFactory` | singleton | same | Stateless |
 | `AlFalaq\Laravel\Factories\CoordinatesFactory` | singleton | same | Stateless |
+| `AlFalaq\Laravel\Services\CivilDateResolver` | singleton | same | Edge date normalisation; reads Clock only for the omitted date |
 | `AlFalaq\Laravel\Services\PrayerTimesService` | singleton | same | Holds no calculator state |
 | `AlFalaq\Laravel\Services\QiblaService` | singleton | same | Delegates to injected calculator |
 | `AlFalaq\Laravel\Services\MoonService` | singleton | same | Delegates to injected calculator |
@@ -536,7 +537,7 @@ This is the complete stable-API signature baseline: every parameter is named and
 | `AlFalaq\Laravel\Facades\Crescent` | `Crescent` | `MoonService` |
 | `AlFalaq\Laravel\Facades\Hijri` | `Hijri` | `HijriService` |
 
-Each facade implements `protected static function getFacadeAccessor(): string` returning the container key, carries `@method` docblocks for IDE completion, and is mockable with `AlFalaq::shouldReceive('prayerTimes')->once()`. `prayerTimes()` is the single name for the single-day operation — there is no `prayers()` alias (D17). Focused facades are aliases for discoverability — they contain no separate logic (D13).
+Each facade implements `protected static function getFacadeAccessor(): string` returning the container key and carries `@method` docblocks for IDE completion. The concrete services are final (governance rule), so mocking uses a partial instance via `Facade::swap(Mockery::mock($instance)->makePartial())`; `shouldReceive()` alone cannot double a final class. `prayerTimes()` is the single name for the single-day operation — there is no `prayers()` alias (D17). Focused facades are aliases for discoverability — they contain no separate logic (D13).
 
 ### 11.4 Input normalisation rules
 
@@ -643,7 +644,8 @@ A parity test compares each wrapper result with the direct core call for the sam
 
 ### 13.2 `CoordinatesFactory`
 
-- `from(Coordinates|array|null $value, ?array $configDefault = null): ?Coordinates`.
+- `from(Coordinates|array|null $value, Coordinates|array|null $configDefault = null): ?Coordinates`.
+- `requireCoordinates(Coordinates|array|null $value, Coordinates|array|null $configDefault = null): Coordinates` throws a `ValidationException` naming `alfalaq.coordinates` when neither source supplies a location.
 - Accepts `[lat, lon]` and `Coordinates`; validates finite ranges; returns `null` only when the caller has configured no default and the operation does not require one.
 - Never derives coordinates from a timezone, city name, IP, or HTTP request — the core forbids zone inference from coordinates and this adapter adds no inference in either direction.
 
@@ -652,7 +654,7 @@ A parity test compares each wrapper result with the direct core call for the sam
 ## 14. Date, timezone, and display discipline
 
 1. Astronomy is always UTC; core `PrayerSchedule` stays UTC.
-2. `forZone()` is representation-only and is offered through `PrayerTimesService::display($schedule, ?DateTimeZone $zone = null)`. It never recomputes a prayer time.
+2. `forZone()` is representation-only: `$schedule->forZone($zone)` returns a `DisplaySchedule` and never recomputes a prayer time.
 3. The config `timezone` is a display/date-interpretation default, overridable per call. It is passed as a `DateTimeZone`, never as a string into the domain.
 4. Carbon is converted at the edge: `CarbonImmutable` → `DateTimeImmutable` → core `CivilDate`. Carbon never reaches a core signature.
 5. The Hijri converter's default frame reads the civil date in the instant's own zone; callers must not pre-normalise to UTC. `changeAtSunset: true` uses the UTC/maghrib frame and needs explicit coordinates and parameters. The wrapper mirrors this exactly and never chooses a frame on the caller's behalf.
@@ -734,7 +736,7 @@ A single `tests/` suite uses `Orchestra\Testbench\TestCase`; no framework-specif
 | `ConfigurationTest` | Defaults merge from published config; overrides apply; invalid values throw; first-level merge behaviour documented and tested. |
 | `ConfigCacheTest` | `config:cache` succeeds and the app boots with cached config. |
 | `ParityTest` | Every wrapper method returns exactly what the direct core call returns for representative inputs (including metadata envelopes). |
-| `FacadeTest` | Each facade resolves the expected binding and is mockable with `shouldReceive()`. |
+| `FacadeTest` | Each facade resolves the expected binding and is mockable by swapping a partial instance of its final service. |
 | `ClockTest` | Fake clock makes `nextPrayer()` deterministic; no clock read during registration/construction. |
 | `TimezoneTest` | Carbon is converted without `setTimezone()`; display zone changes representation only; PHP default timezone is never consulted. |
 | `CacheTest` | Key stability for identical inputs; key changes for each parameter field and for version constants; custom calculator without discriminator bypasses cache; store failure degrades gracefully. |
@@ -909,7 +911,7 @@ Only `README.md` and `DESIGN.md` exist at the time of writing; this layout is a 
 ### C1 — Per-request prayer times in a controller
 
 1. Request arrives with a mosque's zone and coordinates.
-2. `PrayerTimesService::for($coords, now($zone))` converts Carbon → `CivilDate` in `$zone`.
+2. `PrayerTimesService::prayerTimes($coords, now($zone))` converts Carbon → `CivilDate` in `$zone`.
 3. `CalculationParametersFactory` builds parameters from config plus any per-mosque overrides.
 4. `PrayerTimesCalculator::defaultFor($params)->calculate(...)` returns a UTC `PrayerSchedule`.
 5. `->forZone($zone)->toArray()` renders ten ISO-8601 strings for JSON.

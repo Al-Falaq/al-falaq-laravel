@@ -14,6 +14,7 @@ use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Contracts\AlFalaqService;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 
+/** Aggregate implementation of the M1 AlFalaqService contract. */
 final readonly class AlFalaqManager implements AlFalaqService
 {
     public function __construct(
@@ -23,6 +24,8 @@ final readonly class AlFalaqManager implements AlFalaqService
     ) {}
 
     /**
+     * Delegate a single-day prayer schedule to the focused service.
+     *
      * @param  Coordinates|array<int, mixed>|null  $coordinates
      * @param  CalculationParameters|array<string, mixed>|null  $parameters
      */
@@ -36,6 +39,8 @@ final readonly class AlFalaqManager implements AlFalaqService
     }
 
     /**
+     * Delegate a single-day prayer outcome to the focused service.
+     *
      * @param  Coordinates|array<int, mixed>|null  $coordinates
      * @param  CalculationParameters|array<string, mixed>|null  $parameters
      */
@@ -48,13 +53,21 @@ final readonly class AlFalaqManager implements AlFalaqService
         return $this->prayerTimes->prayerTimesWithMetadata($coordinates, $date, $parameters, $zone);
     }
 
-    /** @param  Coordinates|array<int, mixed>|null  $coordinates */
+    /**
+     * Delegate a Qibla result to the focused service.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     */
     public function qibla(Coordinates|array|null $coordinates = null, ?string $model = null): QiblaResult
     {
         return $this->qibla->qibla($coordinates, $model);
     }
 
-    /** @param  Coordinates|array<int, mixed>|null  $coordinates */
+    /**
+     * Delegate a Qibla outcome to the focused service.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     */
     public function qiblaWithMetadata(
         Coordinates|array|null $coordinates = null,
         ?string $model = null,
@@ -62,7 +75,11 @@ final readonly class AlFalaqManager implements AlFalaqService
         return $this->qibla->qiblaWithMetadata($coordinates, $model);
     }
 
-    /** @param  array<string, mixed>  $overrides */
+    /**
+     * Resolve calculation parameters from config plus caller overrides.
+     *
+     * @param  array<string, mixed>  $overrides
+     */
     public function parameters(array $overrides = []): CalculationParameters
     {
         return $this->parameters->from($overrides);

@@ -37,7 +37,7 @@ final class CoordinatesFactory
     public function requireCoordinates(Coordinates|array|null $value, Coordinates|array|null $configDefault = null): Coordinates
     {
         return $this->from($value, $configDefault)
-            ?? throw new ValidationException('Invalid coordinates: none supplied.');
+            ?? throw new ValidationException('Invalid coordinates: none supplied and alfalaq.coordinates is null.');
     }
 
     /**
