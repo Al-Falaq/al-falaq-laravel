@@ -1012,14 +1012,14 @@ use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerAdjustments;
 use AlFalaq\AlFalaq\SharedKernel\Exceptions\ValidationException;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration;
 
-final class CalculationParametersFactory
+final readonly class CalculationParametersFactory
 {
     private const KEYS = [
         'method', 'madhab', 'high_latitude_rule', 'polar_circle_rule',
         'fajr_angle', 'isha', 'maghrib', 'elevation_m', 'ramadan', 'adjustments',
     ];
 
-    public function __construct(private readonly AlFalaqConfiguration $configuration) {}
+    public function __construct(private AlFalaqConfiguration $configuration) {}
 
     /**
      * @param array<string, mixed> $overrides
@@ -1805,11 +1805,9 @@ final class AlFalaqServiceProvider extends ServiceProvider
         );
         $this->app->singleton(
             QiblaCalculator::class,
-            function (Container $app): QiblaCalculator {
-                return $app->make(ConfigurationContract::class)->qiblaModel() === 'wgs84'
-                    ? QiblaCalculator::wgs84()
-                    : QiblaCalculator::default();
-            },
+            fn (Container $app): QiblaCalculator => $app->make(ConfigurationContract::class)->qiblaModel() === 'wgs84'
+                ? QiblaCalculator::wgs84()
+                : QiblaCalculator::default(),
         );
         $this->app->singleton(
             CrescentCalculator::class,
@@ -1939,3 +1937,17 @@ The steps above now reflect what is actually on branch `feat/m0-foundation`, inc
 9. **Review fix — docs:** README now states quality gates are enforced, not planned.
 
 Evidence for the review fixes: `/tmp/opencode/repro_timetable.php` printed `22:53` vs `00:44`; `/tmp/opencode/repro_config.php` printed `Invalid latitude: expected finite float, got string` before the fix and `Invalid alfalaq.coordinates: expected numeric degrees` after; the alias threw `ErrorException: Class "AlFalaq\Laravel\Facades\PrayerTimes" not found`.
+
+### CI governance enforcement (post-M0)
+
+`.github/workflows/ci.yml` enforces four jobs: quality gates, a three-leg Laravel/PHP matrix, line coverage, and mutation score. Local equivalents are wired as Composer scripts (`composer ci` runs all of them).
+
+- **Coverage:** PHPUnit writes Clover XML; `tools/check-coverage.php` fails below **95%** lines (PHPUnit 13 has no XML threshold element). Baseline was 72.72%; after branch-focused tests it is 99.30% (282/284).
+- **Mutation:** `infection.json5` + `composer infection` enforce **min-msi=90**. Baseline was 89%; after strengthening assertions it is ~90.84% (248/273 killed, 100% mutation coverage).
+- **Architecture/docs:** `tests/GovernanceTest.php` enforces strict types, no debug calls, final concrete classes, layer import rules, prose summaries on contract methods, and `php -l` on README PHP snippets. Kept as PHPUnit tests rather than introducing Pest — the suite is PHPUnit and mixing runners in one suite is forbidden.
+- **Manifest/deps:** `composer normalize --dry-run` and `shipmonk/composer-dependency-analyser` (with a narrow config for the Illuminate split packages provided by `laravel/framework` in dev).
+- **Modernisation:** Rector with the PHP 8.4 set in dry-run mode; its two suggestions (arrow function, readonly factory) were applied.
+- **PHPStan:** level max over `src/` and `tests/`, plus `checkMissingCallableSignature`, `checkTooWideThrowTypesInProtectedAndPublicMethods`, and `exceptions.reportUncheckedExceptionDeadCatch`.
+- **Deliberate omission:** `DeferrableProvider` is not implemented — DESIGN §7 requires config merging and facade-facing bindings on every boot.
+
+Verified locally: `XDEBUG_MODE=off composer ci` exits 0 with 133 tests, 99.30% line coverage and MSI above the 90% gate.
