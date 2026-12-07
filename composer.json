@@ -1,0 +1,54 @@
+{
+    "name": "al-falaq/laravel",
+    "description": "Laravel bridge for al-falaq: configuration, clock, and container wiring only.",
+    "keywords": ["islam", "prayer-times", "laravel", "qibla", "hijri"],
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "al-falaq/al-falaq": "^0.5.0 || ^0.6.0",
+        "illuminate/contracts": "^12.0 || ^13.0",
+        "illuminate/support": "^12.0 || ^13.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/framework": "^12.0 || ^13.0",
+        "laravel/pint": "^1.0",
+        "orchestra/testbench": "^10.0 || ^11.0",
+        "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "AlFalaq\\Laravel\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "AlFalaq\\Laravel\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit --no-coverage",
+        "pint": "pint --test",
+        "stan": "phpstan analyse --no-progress"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "AlFalaq\\Laravel\\AlFalaqServiceProvider"
+            ],
+            "aliases": {
+                "AlFalaq": "AlFalaq\\Laravel\\Facades\\AlFalaq",
+                "PrayerTimes": "AlFalaq\\Laravel\\Facades\\PrayerTimes",
+                "Qibla": "AlFalaq\\Laravel\\Facades\\Qibla",
+                "Crescent": "AlFalaq\\Laravel\\Facades\\Crescent",
+                "Hijri": "AlFalaq\\Laravel\\Facades\\Hijri"
+            }
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
