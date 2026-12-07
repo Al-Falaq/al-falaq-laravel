@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace AlFalaq\Laravel;
 
+use AlFalaq\AlFalaq\Hijri\Services\GregorianToHijriConverter;
+use AlFalaq\AlFalaq\Moon\Services\CrescentCalculator;
+use AlFalaq\AlFalaq\Prayer\Services\NextPrayerResolver;
+use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
+use AlFalaq\AlFalaq\Prayer\Services\TimetableService;
+use AlFalaq\AlFalaq\Qibla\Services\QiblaCalculator;
 use AlFalaq\Laravel\Clock\LaravelClock;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
 use AlFalaq\Laravel\Contracts\Clock;
@@ -28,6 +34,41 @@ final class AlFalaqServiceProvider extends ServiceProvider
         $this->app->singleton(Clock::class, LaravelClock::class);
         $this->app->singleton(CalculationParametersFactory::class);
         $this->app->singleton(CoordinatesFactory::class);
+
+        $this->app->singleton(
+            NextPrayerResolver::class,
+            fn (): NextPrayerResolver => NextPrayerResolver::default(),
+        );
+        $this->app->singleton(
+            QiblaCalculator::class,
+            function (Container $app): QiblaCalculator {
+                return $app->make(ConfigurationContract::class)->qiblaModel() === 'wgs84'
+                    ? QiblaCalculator::wgs84()
+                    : QiblaCalculator::default();
+            },
+        );
+        $this->app->singleton(
+            CrescentCalculator::class,
+            fn (): CrescentCalculator => CrescentCalculator::default(),
+        );
+        $this->app->singleton(
+            GregorianToHijriConverter::class,
+            fn (): GregorianToHijriConverter => GregorianToHijriConverter::default(),
+        );
+
+        // D08: parameter-derived calculators must never be singletons.
+        $this->app->bind(
+            PrayerTimesCalculator::class,
+            fn (Container $app): PrayerTimesCalculator => PrayerTimesCalculator::defaultFor(
+                $app->make(CalculationParametersFactory::class)->from(),
+            ),
+        );
+        $this->app->bind(
+            TimetableService::class,
+            fn (Container $app): TimetableService => new TimetableService(
+                $app->make(PrayerTimesCalculator::class),
+            ),
+        );
     }
 
     public function boot(): void
