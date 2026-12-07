@@ -101,7 +101,8 @@ use AlFalaq\Laravel\Facades\AlFalaq;
 // "Today" means today in the supplied zone, never PHP's default timezone.
 $today = AlFalaq::prayerTimes(now('Asia/Kuala_Lumpur'));
 
-// The clock is read only when you ask for a next-prayer answer.
+// The clock is read only at the edge: for next-prayer answers, or when you
+// omit the date and let the package resolve "today" in the observer's zone.
 $next = AlFalaq::nextPrayer($today, $tomorrow);
 ```
 
@@ -146,7 +147,7 @@ Every value is a plain scalar or array, so `php artisan config:cache` is safe. T
 
 - It does not implement, correct, or duplicate any astronomy.
 - It does not change any core result, exception, warning code, status meaning, or `toArray()` shape.
-- It does not read the clock during registration, construction, or a compact calculation.
+- It does not read the clock during registration, construction, or inside a core calculation; it resolves "today" from the edge clock only when you omit the date argument.
 - It does not infer a timezone or coordinates from a location string.
 - It does not add framework classes to the core library or make Laravel a core dependency.
 - It does not ship CLI, ICS/CSV export, locale packs, or PSR-15/Symfony adapters — those belong to their own packages.

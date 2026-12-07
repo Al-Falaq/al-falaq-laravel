@@ -6,7 +6,7 @@
 | **Version** | 1.0 (design baseline) |
 | **Date** | 2026-12-07 |
 | **Package** | `al-falaq/laravel`, namespace `AlFalaq\Laravel\` |
-| **Owner / maintainer** | **To be named before the first tagged release.** The core project's P1.7 Definition of Ready requires an explicit maintenance owner; an abandoned adapter is worse than a documented recipe. |
+| **Owner / maintainer** | **al-falaq core team** (recorded 2026-12-07). The core project's P1.7 Definition of Ready requires an explicit maintenance owner; an abandoned adapter is worse than a documented recipe. Core-team acceptance of this ownership is confirmed before v0.1.0 is tagged. |
 | **Governing sources** | `docs/design/2026-12-04-p1-global-support-and-interoperability.md` (§2, §3, §8, §10, §11, §13–§15), `docs/artifacts/2026-11-11-project-improvement-report.md` (P1 workstream 12, P1.7), `docs/artifacts/2026-12-05-release-b-design-gate-adr.md`, `docs/integrations.md`, `docs/user/integration.md` in `al-falaq/al-falaq`. |
 | **Audience** | Laravel developers who want al-falaq to feel native to their application; core maintainers reviewing this bridge for compatibility. |
 
@@ -84,7 +84,7 @@ The core project has already reserved a place for this package. The following ta
 | Must not contain framework types in `src/`, nor a framework as a core dependency | Design §3; report P1.7 | `al-falaq/al-falaq` remains `require: php`-only. This package depends on it; never the reverse. |
 | Bridges state supported framework versions | Design §10; report P1.7 | §4 of this document: Laravel 12 and 13, pinned ranges, CI matrix. |
 | A smoke test or executable snippet is required | Design §10, §13 | Testbench smoke test asserting discovery, bindings, and facade delegation (§18). |
-| A named maintenance owner is required | Design §10, §13 | Recorded in this document; must be filled before v0.1.0 is tagged. |
+| A named maintenance owner is required | Design §10, §13 | Recorded as **al-falaq core team** in the header; core-team sign-off confirmed before v0.1.0 is tagged. |
 | Adapters remain independently versioned | Design §3, §11 | Own SemVer, own changelog, own release tags; no core version impact. |
 | Clock is never read inside the domain | Design §2.1; `docs/user/integration.md` | Clock binding is read only by `nextPrayer()` and "today" helpers, at the adapter edge. |
 | No new warning code, status meaning, or legacy shape change | Design §2.4, §15.2 | Exceptions and envelopes are propagated verbatim; no wrapping that changes meaning. |
@@ -105,7 +105,7 @@ Decisions that future contributors must not silently reverse.
 | D03 | Package namespace is `AlFalaq\Laravel\` (see §6). | Framework-per-package namespaces scale to `AlFalaq\Symfony\`, `AlFalaq\WordPress\`. |
 | D04 | Laravel 12 and 13 supported; PHP floor 8.2. | Matches core's PHP floor; covers the two Laravel versions still in support. |
 | D05 | Core constraint `^0.5.0 \|\| ^0.6.0`; v1.0 must not require P1.2 civil-time types. | v0.5.0 is the latest tag and contains all needed APIs; 0.6 additions are additive. |
-| D06 | No clock read in provider registration, constructors, or compact calculations. | Core's determinism rule; Octane-safe. |
+| D06 | No clock read in provider registration, constructors, factories, or the core calculation. The adapter resolves "today" from the injected edge clock only when a caller omits the date argument. | Core's determinism rule; Octane-safe; keeps the compact core call pure. |
 | D07 | Carbon is accepted at the edge and converted immediately to core types. | Developer ergonomics without leaking framework types into the domain. |
 | D08 | `PrayerTimesCalculator` is resolved per `CalculationParameters`, never a singleton. | Core guide: a shared singleton changes strategies for per-request parameters. |
 | D09 | Stateless core services may be container singletons. | They hold no request state; safe under Octane. |
@@ -115,6 +115,8 @@ Decisions that future contributors must not silently reverse.
 | D13 | Facades are thin front doors to injected services; mockable and IDE-documented. | Laravel convention; one implementation behind every alias. |
 | D14 | Configuration contains only scalars/arrays; no closures, enum objects, or resources. | `config:cache` serializability. |
 | D15 | First tagged release is `0.1.0`, matching the core register's optional-package baseline. | No core SemVer impact. |
+| D16 | The §11.1 contract is staged across milestones: each method is declared in the milestone that produces its delegate, with a concrete signature; an introduced signature is frozen until an explicit amendment. | Milestones are additive and the package must be implementable at every gate; a pinned-core advance is the only reason to change an introduced signature (§11.6). |
+| D17 | `prayerTimes()` is the only aggregate/facade name for a single-day schedule; there is no `prayers()` alias. | `prayers()` names the set of prayers, not their times, and is misleading here. Aliases are permitted only when a core or framework name makes them unavoidable, never as cosmetic alternatives. |
 
 ---
 
@@ -168,6 +170,7 @@ Final constraints are verified during implementation with `composer validate --s
 - Core P1.5's root facade `AlFalaq\AlFalaq\AlFalaq` and P1.2's `LocalDateContext` / `LocalWallTime` are **not** dependencies of v1.0. When they ship, this package may *opt into* them in a minor release; it must not require them before then.
 - A core minor that changes an algorithm is handled by the cache key (§15) and a changelog note here; no wrapper API changes.
 - A core major requires a major release of this package if any public return type changes; otherwise only the constraint widens.
+- When the allowed core range advances (for example P1.2 civil-time types or the P1.5 root facade on 0.6.0), an §11 signature may change only through the §11.6 growth policy — never by silent drift.
 
 ---
 
@@ -369,7 +372,7 @@ interface Clock
 ```
 
 - `LaravelClock` delegates to Laravel's time source and normalises to UTC (`now('UTC')->toImmutable()`), then asserts zero offset before passing it to core.
-- The clock is consulted **only** by `nextPrayer()` and helpers that resolve "today" from a wall clock. Compact schedule calculations, Qibla, crescent geometry, and Hijri conversion with an explicit instant never read it.
+- The clock is consulted **only** by `nextPrayer()` (when `$now` is omitted) and the edge helpers that resolve "today" when a caller omits `$date` on `prayerTimes()`, `sunnah()`, or the crescent methods. With an explicit date or instant, Qibla, crescent geometry, Hijri conversion, and the compact core calculation never read it (D06).
 - No clock read occurs in `register()`, in any constructor, or in a factory.
 - Tests bind a fake `Clock`; production code never type-hints Carbon from the domain side.
 - If the host application uses `psr/clock`, an optional adapter may be bound by the application; the package does not require `psr/clock` (core's documented integration rule).
@@ -378,54 +381,141 @@ interface Clock
 
 ## 11. Public API surface
 
-All signatures below are **proposed v1.0 API**. Return types are core types — no wrapper DTOs (D02).
+All signatures below are the **proposed stable (1.0.0) API**. The first tag (0.1.0) implements the staged subset listed in §11.6. Return types are core types — no wrapper DTOs (D02).
 
 ### 11.1 The aggregate contract and manager
 
 ```php
 namespace AlFalaq\Laravel\Contracts;
 
+use AlFalaq\AlFalaq\Hijri\Contracts\HijriCalendar;
+use AlFalaq\AlFalaq\Hijri\Contracts\OffsetStore;
+use AlFalaq\AlFalaq\Hijri\ValueObjects\HijriCalculationOutcome;
+use AlFalaq\AlFalaq\Hijri\ValueObjects\HijriDate;
+use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentEvaluationOutcome;
+use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentGeometry;
+use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentGeometryOutcome;
+use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentVerdict;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\CalculationParameters;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\NextPrayer;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerCalculationOutcome;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerSchedule;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\SunnahTimes;
+use AlFalaq\AlFalaq\Qibla\ValueObjects\QiblaCalculationOutcome;
+use AlFalaq\AlFalaq\Qibla\ValueObjects\QiblaResult;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
+
 interface AlFalaqService
 {
-    public function prayers(
-        \AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates|array|null $coordinates = null,
-        \DateTimeInterface|string|\AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate|null $date = null,
-        \AlFalaq\AlFalaq\Prayer\ValueObjects\CalculationParameters|array|null $parameters = null,
-    ): \AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerSchedule;
+    /** Omitting $date opts into edge-only "today" resolution in $zone (or the config timezone). */
+    public function prayerTimes(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        CalculationParameters|array|null $parameters = null,
+        ?\DateTimeZone $zone = null,
+    ): PrayerSchedule;
 
-    public function timetable(int $year, int $month, ...): array; // list<PrayerSchedule>
+    /** @return list<PrayerSchedule> */
+    public function timetable(
+        int $year,
+        int $month,
+        Coordinates|array|null $coordinates = null,
+        CalculationParameters|array|null $parameters = null,
+        ?string $cacheDiscriminator = null,
+    ): array;
 
+    /** Omitting $now reads the injected Clock at the edge. */
     public function nextPrayer(
-        \AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerSchedule $today,
-        \AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerSchedule $tomorrow,
+        PrayerSchedule $today,
+        PrayerSchedule $tomorrow,
         ?\DateTimeInterface $now = null,
-    ): \AlFalaq\AlFalaq\Prayer\ValueObjects\NextPrayer;
+    ): NextPrayer;
 
-    public function sunnah(...): \AlFalaq\AlFalaq\Prayer\ValueObjects\SunnahTimes;
+    public function sunnah(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        CalculationParameters|array|null $parameters = null,
+        ?\DateTimeZone $zone = null,
+    ): SunnahTimes;
 
-    public function qibla(...): \AlFalaq\AlFalaq\Qibla\ValueObjects\QiblaResult;
+    public function qibla(Coordinates|array|null $coordinates = null, ?string $model = null): QiblaResult;
 
-    public function crescentGeometry(...): \AlFalaq\AlFalaq\Moon\ValueObjects\CrescentGeometry;
+    public function crescentGeometry(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        ?\DateTimeZone $zone = null,
+    ): CrescentGeometry;
 
-    public function crescentVerdicts(...): array; // array<string, CrescentVerdict>
+    /** @return array<string, CrescentVerdict> */
+    public function crescentVerdicts(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        ?\DateTimeZone $zone = null,
+    ): array;
 
-    public function hijri(...): \AlFalaq\AlFalaq\Hijri\ValueObjects\HijriDate;
+    public function hijri(
+        \DateTimeInterface|string $instant,
+        string|HijriCalendar|null $calendar = null,
+        Coordinates|array|null $coordinates = null,
+        CalculationParameters|array|null $parameters = null,
+        bool $sunset = false,
+        ?OffsetStore $offsets = null,
+        ?\DateTimeZone $zone = null,
+    ): HijriDate;
 
-    public function calendar(string $key): \AlFalaq\AlFalaq\Hijri\Contracts\HijriCalendar;
+    public function calendar(string $key): HijriCalendar;
 
-    public function parameters(array $overrides = []): \AlFalaq\AlFalaq\Prayer\ValueObjects\CalculationParameters;
+    /** @param array<string, mixed> $overrides */
+    public function parameters(array $overrides = []): CalculationParameters;
 
     // Opt-in provenance siblings (D11):
-    public function prayerTimesWithMetadata(...): \AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerCalculationOutcome;
-    public function timetableWithMetadata(...): array;
-    public function qiblaWithMetadata(...): \AlFalaq\AlFalaq\Qibla\ValueObjects\QiblaCalculationOutcome;
-    public function crescentGeometryWithMetadata(...): \AlFalaq\AlFalaq\Moon\ValueObjects\CrescentGeometryOutcome;
-    public function crescentEvaluationWithMetadata(...): \AlFalaq\AlFalaq\Moon\ValueObjects\CrescentEvaluationOutcome;
-    public function hijriWithMetadata(...): \AlFalaq\AlFalaq\Hijri\ValueObjects\HijriCalculationOutcome;
+    public function prayerTimesWithMetadata(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        CalculationParameters|array|null $parameters = null,
+        ?\DateTimeZone $zone = null,
+    ): PrayerCalculationOutcome;
+
+    /** @return list<PrayerCalculationOutcome> */
+    public function timetableWithMetadata(
+        int $year,
+        int $month,
+        Coordinates|array|null $coordinates = null,
+        CalculationParameters|array|null $parameters = null,
+        ?string $cacheDiscriminator = null,
+    ): array;
+
+    public function qiblaWithMetadata(
+        Coordinates|array|null $coordinates = null,
+        ?string $model = null,
+    ): QiblaCalculationOutcome;
+
+    public function crescentGeometryWithMetadata(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        ?\DateTimeZone $zone = null,
+    ): CrescentGeometryOutcome;
+
+    public function crescentEvaluationWithMetadata(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        ?\DateTimeZone $zone = null,
+    ): CrescentEvaluationOutcome;
+
+    public function hijriWithMetadata(
+        \DateTimeInterface|string $instant,
+        string|HijriCalendar|null $calendar = null,
+        Coordinates|array|null $coordinates = null,
+        CalculationParameters|array|null $parameters = null,
+        bool $sunset = false,
+        ?OffsetStore $offsets = null,
+        ?\DateTimeZone $zone = null,
+    ): HijriCalculationOutcome;
 }
 ```
 
-`AlFalaq\Laravel\Services\AlFalaqManager` implements it by delegating to the focused services below. Advanced core operations remain accessible by resolving the core service from the container; the manager intentionally does not grow a method for every core capability.
+This is the complete stable-API signature baseline: every parameter is named and typed, and there are no `...` placeholders or `prayers()` alias (D16, D17). The contract is **staged** — a method exists on `AlFalaqService` only from the milestone that produces its delegate (§11.6). `AlFalaq\Laravel\Services\AlFalaqManager` implements the currently declared subset by delegating to the focused services below, and grows with the contract. Advanced core operations remain accessible by resolving the core service from the container; the manager intentionally does not grow a method for every core capability.
 
 ### 11.2 Focused services
 
@@ -446,7 +536,7 @@ interface AlFalaqService
 | `AlFalaq\Laravel\Facades\Crescent` | `Crescent` | `MoonService` |
 | `AlFalaq\Laravel\Facades\Hijri` | `Hijri` | `HijriService` |
 
-Each facade implements `protected static function getFacadeAccessor(): string` returning the container key, carries `@method` docblocks for IDE completion, and is mockable with `AlFalaq::shouldReceive('prayerTimes')->once()`. Focused facades are aliases for discoverability — they contain no separate logic (D13).
+Each facade implements `protected static function getFacadeAccessor(): string` returning the container key, carries `@method` docblocks for IDE completion, and is mockable with `AlFalaq::shouldReceive('prayerTimes')->once()`. `prayerTimes()` is the single name for the single-day operation — there is no `prayers()` alias (D17). Focused facades are aliases for discoverability — they contain no separate logic (D13).
 
 ### 11.4 Input normalisation rules
 
@@ -456,7 +546,12 @@ Each facade implements `protected static function getFacadeAccessor(): string` r
 | `[lat, lon]` | Converted with `Coordinates::fromDegrees()`; bools/strings rejected. |
 | `CivilDate` | Used verbatim. |
 | `DateTimeInterface` (Carbon included) | `CivilDate::fromDateTime($value)` reads the instant's own zone — **no `setTimezone()` before this call**. |
-| `string` date | Parsed with an explicit zone from config or a per-call zone argument; PHP's default timezone is never consulted. |
+| `string` date or instant | Parsed with an explicit zone from config or the `$zone` argument; PHP's default timezone is never consulted. |
+| `?DateTimeZone $zone` | Used to parse string inputs and resolve "today" at the edge; never passed into a core calculation. |
+| `?string $model` (`qibla*`) | `spherical` (config default) or `wgs84`; selects the core calculator at the edge. |
+| `?string $cacheDiscriminator` (`timetable*`) | Required by §15.4 when an application overrides the derived calculator binding. |
+| `bool $sunset` (`hijri*`) | Maps to core `changeAtSunset: true`; explicit coordinates and parameters are required (§12). |
+| `?OffsetStore $offsets` (`hijri*`) | Passed verbatim to core; config never supplies one implicitly. |
 | `CalculationParameters` | Used verbatim; no factory re-derivation. |
 | `array` parameters | Applied by `CalculationParametersFactory` on top of the configured preset. |
 | `string\|HijriCalendar` calendar | Resolved via §8.3; unknown keys throw. |
@@ -495,6 +590,24 @@ $qibla = AlFalaq::qibla(model: 'wgs84');
 // Hijri: the instant's own zone decides the default frame.
 $hijri = AlFalaq::hijri(now('Asia/Kuala_Lumpur'), calendar: 'mabims:MY');
 ```
+
+### 11.6 API growth policy (D16)
+
+The signatures in §11.1 are concrete from the milestone that introduces them; no `...` placeholders appear in the shipped interface, and there is no `prayers()` alias (D17). The contract grows additively:
+
+| Milestone | Methods added to `AlFalaqService` |
+|---|---|
+| M1 | `prayerTimes()`, `prayerTimesWithMetadata()`, `qibla()`, `qiblaWithMetadata()`, `parameters()` |
+| M2 | `timetable()`, `timetableWithMetadata()`, `nextPrayer()`, `sunnah()` (including the cache controls in the timetable signatures) |
+| M3 | `calendar()`, `crescentGeometry()`, `crescentVerdicts()`, `hijri()` and their `*WithMetadata()` siblings |
+
+A signature may change only in these cases:
+
+1. **Milestone addition** — a later milestone adds a declared method; existing signatures are untouched.
+2. **Pinned core advances** — when the allowed core range widens (for example P1.2 civil-time types or the P1.5 root facade on 0.6.0), a signature may gain an optional parameter or a new sibling method to opt into the core API. Removing a parameter, narrowing a type, or changing a return type is a breaking release (§20).
+3. **Correction** — an introduced signature may be corrected in a `0.x` minor only with a DESIGN + CHANGELOG entry in the same commit (§23) and a corresponding parity-test update. Silent drift is forbidden.
+
+Facade `@method` docblocks, the parity suite and `docs/api.md` are updated in the same commit as any §11 change.
 
 ---
 
@@ -691,7 +804,7 @@ Detailed algorithm and provenance documentation stays in the core repository; th
 | **M1 — Prayer & Qibla** | `PrayerTimesService`, `QiblaService`, `AlFalaqManager`, `AlFalaq` / `PrayerTimes` / `Qibla` facades, parity tests | Parity + facade mocking green |
 | **M2 — Time & caching** | Next prayer, Sunnah, monthly timetable, version-aware cache, `TimetableCache` tests | Clock + cache invalidation tests green |
 | **M3 — Moon & Hijri** | `MoonService`, `HijriService`, calendar registry, remaining facades, metadata siblings | Full parity suite + core exception propagation tests green |
-| **M4 — Release** | API docs, examples, changelog, CI matrix, named maintainer, v0.1.0 tag | `composer validate --strict`, Pint, PHPStan, full matrix |
+| **M4 — Release** | API docs, examples, changelog, CI matrix, maintainer sign-off (al-falaq core team), v0.1.0 tag | `composer validate --strict`, Pint, PHPStan, full matrix |
 
 Milestones are additive; none changes a core file.
 
@@ -707,11 +820,11 @@ Milestones are additive; none changes a core file.
 | Laravel 13 raises PHP to 8.3 while core stays 8.2-compatible | Package PHP floor stays 8.2 for Laravel 12 users; Composer resolves 8.3+ for Laravel 13. |
 | Facade alias `AlFalaq` collision | Global aliases are opt-out; `AlFalaqService` injection is the stable API. |
 | Long-lived workers leaking per-request parameters | No calculator singleton; parameters created per call (§7.4). |
-| Maintainer not yet named | **Blocking for v0.1.0** per core P1.7 Definition of Ready. |
+| Maintenance owner | Named as **al-falaq core team** in the header; core-team sign-off before v0.1.0 per core P1.7 Definition of Ready. |
 | PSR-20 clock | Optional application-provided adapter; never a package requirement. |
 | Silent staleness through cache | Version-complete key and opt-in default; custom calculators require a discriminator. |
 
-Governance: decisions in §3.1 are recorded here and amended only by a document change in the same commit as the code. Public API changes require a changelog entry. Core-facing proposals (namespace registration, future facade delegation) are raised as issues or PRs in `al-falaq/al-falaq` documentation only — never as changes to core behaviour.
+Governance: decisions in §3.1 are recorded here and amended only by a document change in the same commit as the code. Public API changes require a changelog entry and follow the growth policy in §11.6. Core-facing proposals (namespace registration, future facade delegation) are raised as issues or PRs in `al-falaq/al-falaq` documentation only — never as changes to core behaviour.
 
 ---
 
@@ -727,7 +840,7 @@ Governance: decisions in §3.1 are recorded here and amended only by a document 
 8. Monthly timetable caching is opt-in, version-keyed, and bypassed safely for unkeyed custom calculators.
 9. Core exceptions, warning codes, statuses, and `toArray()` shapes are unchanged.
 10. Laravel 12 and 13 matrix, Pint, PHPStan max, and `composer validate --strict` are green.
-11. A named maintenance owner and supported-version statement exist before v0.1.0.
+11. The named maintenance owner (**al-falaq core team**) is confirmed and the supported-version statement (§4) is published before v0.1.0.
 12. This document and `README.md` agree with the shipped code at every release.
 
 ---
