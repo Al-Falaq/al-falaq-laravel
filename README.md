@@ -1,5 +1,9 @@
 # al-falaq-laravel
 
+> **⚠️ Not production ready — work in progress.**
+>
+> This repository is still under active development. The implementation, API, and documentation are incomplete and may change without notice. If you have found this repo, please do not expect it to be usable yet, and do not rely on it in production.
+
 A Laravel package that wraps the [al-falaq](https://github.com/al-falaq/al-falaq) Islamic astronomy library, providing convenient service bindings, facades, and helper classes for prayer times, Qibla, Sunnah markers, crescent visibility, and Hijri dates.
 
 It is a **thin adapter**: all astronomy is performed by al-falaq itself. This package only supplies Laravel-native configuration, dependency-injection bindings, clock handling at the application edge, and opt-in caching. No framework types, clock reads, or I/O are added to the core library.
