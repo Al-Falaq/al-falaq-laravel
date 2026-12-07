@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Quality gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Composer manifest
+        run: |
+          composer audit
+          composer validate:strict
+          composer normalize:check
+          composer deps:analyse
+
+      - name: Style, types and modernisation
+        run: |
+          composer pint
+          composer stan
+          composer rector
+
+  tests:
+    name: Tests (PHP ${{ matrix.php }}, Laravel ${{ matrix.laravel }}, ${{ matrix.preference }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.2'
+            laravel: '12'
+            testbench: '10'
+            phpunit: '11.5'
+            preference: prefer-lowest
+          - php: '8.3'
+            laravel: '13'
+            testbench: '11'
+            phpunit: '11.5'
+            preference: prefer-stable
+          - php: '8.4'
+            laravel: '13'
+            testbench: '11'
+            phpunit: '11.5'
+            preference: prefer-stable
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Pin the matrix versions
+        run: >
+          composer require --dev --no-update
+          laravel/framework:^${{ matrix.laravel }}.0
+          orchestra/testbench:^${{ matrix.testbench }}.0
+          phpunit/phpunit:^${{ matrix.phpunit }}
+
+      - name: Install dependencies
+        run: composer update --no-interaction --prefer-dist --${{ matrix.preference }}
+
+      - name: Run tests
+        run: composer test
+
+  coverage:
+    name: Line coverage (95% minimum)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Generate and check coverage
+        run: |
+          composer test:coverage
+          composer coverage:check
+
+  mutation:
+    name: Mutation score (95% MSI minimum)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Run Infection
+        run: composer infection

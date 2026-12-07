@@ -4,9 +4,13 @@
 >
 > This repository is still under active development. The implementation, API, and documentation are incomplete and may change without notice. If you have found this repo, please do not expect it to be usable yet, and do not rely on it in production.
 
-A Laravel package that wraps the [al-falaq](https://github.com/al-falaq/al-falaq) Islamic astronomy library, providing convenient service bindings, facades, and helper classes for prayer times, Qibla, Sunnah markers, crescent visibility, and Hijri dates.
+A Laravel package that wraps the [al-falaq](https://github.com/al-falaq/al-falaq) Islamic astronomy library, providing typed configuration, factories, an edge clock, and container bindings for the core services. Facades and higher-level API helpers are planned for M1–M3.
 
 It is a **thin adapter**: all astronomy is performed by al-falaq itself. This package only supplies Laravel-native configuration, dependency-injection bindings, clock handling at the application edge, and opt-in caching. No framework types, clock reads, or I/O are added to the core library.
+
+## Implementation status
+
+M0 (foundation) is implemented on branch `feat/m0-foundation`: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. Calculator facades and public API methods arrive in M1–M3 (see `DESIGN.md` §22). This package is not yet production-ready; do not depend on it until `v0.1.0` is tagged.
 
 ## Why this package exists
 
@@ -16,7 +20,7 @@ This package does that wiring once, idiomatically, and keeps the core's rules in
 
 - **Configuration first** — one publishable `config/alfalaq.php` drives defaults.
 - **Container-friendly** — typed services, singletons only where they are safe, per-call calculators where parameters vary.
-- **Facades with a purpose** — `AlFalaq`, `PrayerTimes`, `Qibla`, `Crescent`, and `Hijri` are thin, mockable front doors to the same services; they are not a parallel implementation.
+- **Facades with a purpose (M1–M3)** — `AlFalaq`, `PrayerTimes`, `Qibla`, `Crescent`, and `Hijri` are planned thin, mockable front doors to the same services; they are not a parallel implementation.
 - **Framework-accurate time** — Carbon is converted to core value objects at the edge; the core never sees Carbon or PHP's default timezone.
 - **Deterministic caching** — optional monthly-timetable caching keyed by the complete inputs *and* the calculation versions, so an algorithm change can never serve a stale row.
 - **Your results stay core results** — every public method returns the original al-falaq value objects and envelopes; provenance is opt-in through explicit `*WithMetadata()` siblings.
@@ -40,7 +44,7 @@ The package requires only the Illuminate components it actually uses plus the co
 composer require al-falaq/laravel
 ```
 
-The service provider and facades are registered automatically through Laravel package discovery. Publish the config only if you need to change defaults:
+The service provider is registered automatically through Laravel package discovery. Facade aliases are added in M1–M3 together with their classes. Publish the config only if you need to change defaults:
 
 ```bash
 php artisan vendor:publish --tag=alfalaq-config
@@ -48,17 +52,22 @@ php artisan vendor:publish --tag=alfalaq-config
 
 ## Quick start
 
-### With the facade
+M0 exposes the core services through typed factories and container bindings; there is no facade or service-layer API yet.
+
+### Resolve parameters from config and calculate a day
 
 ```php
 use AlFalaq\AlFalaq\Prayer\Enums\Prayer;
+use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
-use AlFalaq\Laravel\Facades\AlFalaq;
+use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 
-$schedule = AlFalaq::prayerTimes(
+$parameters = app(CalculationParametersFactory::class)->from();
+$schedule = PrayerTimesCalculator::defaultFor($parameters)->calculate(
     Coordinates::fromDegrees(3.1390, 101.6869),
     CivilDate::fromYmd(2025, 3, 1),
+    $parameters,
 );
 
 // Render in the mosque's zone — conversion only, no recomputation.
@@ -67,59 +76,30 @@ $fajr = $schedule->forZone(new DateTimeZone('Asia/Kuala_Lumpur'))
     ->format('H:i');
 ```
 
-### With dependency injection
+Per-call overrides go through the factory, and the calculator is derived from those parameters — it is never a shared singleton:
 
 ```php
-use AlFalaq\Laravel\Contracts\AlFalaqService;
+use AlFalaq\AlFalaq\Prayer\Enums\HighLatitudeRule;
+use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
+use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 
-final class PrayerController
-{
-    public function __construct(private AlFalaqService $alfalaq) {}
-
-    public function __invoke()
-    {
-        return response()->json(
-            $this->alfalaq->prayerTimes()->toArray(),
-        );
-    }
-}
+$parameters = app(CalculationParametersFactory::class)->from([
+    'high_latitude_rule' => HighLatitudeRule::SEVENTH_OF_NIGHT->value,
+]);
+$calculator = PrayerTimesCalculator::defaultFor($parameters);
 ```
 
-Services can also be resolved directly from the container:
+### The clock seam
+
+"Today" is resolved at the application edge, never in the provider, a constructor, or a factory:
 
 ```php
-use AlFalaq\Laravel\Services\PrayerTimesService;
+use AlFalaq\Laravel\Contracts\Clock;
 
-$prayers = app(PrayerTimesService::class);
+$nowUtc = app(Clock::class)->nowUtc();
 ```
 
-### Carbon at the edge, core value objects inside
-
-```php
-use AlFalaq\Laravel\Facades\AlFalaq;
-
-// "Today" means today in the supplied zone, never PHP's default timezone.
-$today = AlFalaq::prayerTimes(now('Asia/Kuala_Lumpur'));
-
-// The clock is read only at the edge: for next-prayer answers, or when you
-// omit the date and let the package resolve "today" in the observer's zone.
-$next = AlFalaq::nextPrayer($today, $tomorrow);
-```
-
-### Opt-in provenance
-
-```php
-use AlFalaq\Laravel\Facades\AlFalaq;
-
-$outcome = AlFalaq::prayerTimesWithMetadata(
-    coordinates: [3.1390, 101.6869],
-    date: '2025-03-01',
-);
-
-$metadata = $outcome->metadata->toArray();
-```
-
-The compact methods remain the default and are not deprecated. Metadata methods return the core outcome envelopes unchanged.
+Facade-based calls, next-prayer helpers, metadata siblings, and service-layer classes arrive in M1–M3 (see `DESIGN.md` §22).
 
 ## Configuration
 
@@ -154,9 +134,20 @@ Every value is a plain scalar or array, so `php artisan config:cache` is safe. T
 
 ## Testing and quality
 
-The package is tested with Orchestra Testbench against the supported Laravel versions. Tests assert that wrapper output is identical to calling the core services directly, that facades are mockable, that config is cache-safe, that a fake clock makes next-prayer tests deterministic, and that cache keys change when inputs or calculation versions change.
+The package is tested with Orchestra Testbench against the supported Laravel versions. M0 tests cover config validation and caching, factory overrides and config wiring, container bindings (including transient parameter-derived calculators), the clock seam, auto-discovery, and architecture governance rules.
 
-Quality gates planned for the repository: Pint (Laravel preset), PHPStan at max level, PHPUnit, and `composer validate --strict`.
+Quality gates are enforced locally and in GitHub Actions (`.github/workflows/ci.yml`):
+
+| Gate | Command | Threshold |
+|---|---|---|
+| Manifest hygiene | `composer validate:strict`, `composer normalize:check`, `composer deps:analyse` | clean |
+| Style and modernisation | `composer pint`, `composer rector` | clean |
+| Static analysis | `composer stan` | PHPStan max + Larastan, `src/` and `tests/` |
+| Architecture and docs | `composer test` | `GovernanceTest`: strict types, no debug calls, final classes, layering, contract docblocks, README PHP snippet syntax and imports |
+| Line coverage | `composer test:coverage && composer coverage:check` | **95% minimum** |
+| Mutation score | `composer infection` | **95% MSI minimum** |
+
+The CI matrix covers PHP 8.2/Laravel 12 (`prefer-lowest`), PHP 8.3/Laravel 13 and PHP 8.4/Laravel 13 (`prefer-stable`). `composer ci` runs every gate locally.
 
 ## Documentation
 
