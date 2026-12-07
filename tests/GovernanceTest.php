@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlFalaq\Laravel\Tests;
 
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration;
+use AlFalaq\Laravel\Contracts\AlFalaqService;
 use AlFalaq\Laravel\Contracts\Clock;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
@@ -194,8 +195,30 @@ PHP;
     {
         return [
             AlFalaqConfiguration::class => [AlFalaqConfiguration::class],
+            AlFalaqService::class => [AlFalaqService::class],
             Clock::class => [Clock::class],
         ];
+    }
+
+    private static function proseFrom(string|false $doc): string
+    {
+        if ($doc === false) {
+            return '';
+        }
+
+        $summary = '';
+
+        foreach (explode("\n", $doc) as $line) {
+            $line = trim($line, " \t\r\n/*");
+
+            if ($line === '' || str_starts_with($line, '@')) {
+                continue;
+            }
+
+            $summary .= $line.' ';
+        }
+
+        return trim($summary);
     }
 
     /**
@@ -211,22 +234,36 @@ PHP;
                 continue;
             }
 
-            $doc = $method->getDocComment();
-            self::assertIsString($doc, sprintf('Missing docblock on %s::%s().', $contract, $method->getName()));
+            self::assertNotSame('', self::proseFrom($method->getDocComment()), sprintf('Missing prose summary on %s::%s().', $contract, $method->getName()));
+        }
+    }
 
-            $summary = '';
+    public function test_m1_services_and_facades_have_prose_docblocks(): void
+    {
+        $root = dirname(__DIR__).'/src';
 
-            foreach (explode("\n", $doc) as $line) {
-                $line = trim($line, " \t\r\n/*");
+        foreach (['Services/', 'Facades/'] as $prefix) {
+            foreach (self::sourceFiles() as [$path]) {
+                $relative = substr($path, strlen($root) + 1);
 
-                if ($line === '' || str_starts_with($line, '@')) {
+                if (! str_starts_with($relative, $prefix)) {
                     continue;
                 }
 
-                $summary .= $line.' ';
-            }
+                $class = 'AlFalaq\\Laravel\\'.str_replace('/', '\\', substr($relative, 0, -4));
+                self::assertTrue(class_exists($class));
 
-            self::assertNotSame('', trim($summary), sprintf('Missing prose summary on %s::%s().', $contract, $method->getName()));
+                $reflection = new ReflectionClass($class);
+                self::assertNotSame('', self::proseFrom($reflection->getDocComment()), sprintf('Missing class summary on %s.', $class));
+
+                foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                    if ($method->getDeclaringClass()->getName() !== $class || $method->isConstructor()) {
+                        continue;
+                    }
+
+                    self::assertNotSame('', self::proseFrom($method->getDocComment()), sprintf('Missing prose summary on %s::%s().', $class, $method->getName()));
+                }
+            }
         }
     }
 

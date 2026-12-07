@@ -10,20 +10,34 @@ use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 final class CoordinatesFactory
 {
     /**
-     * @param  array<int, mixed>|null  $value
-     * @param  array<int, mixed>|null  $configDefault
+     * @param  Coordinates|array<int, mixed>|null  $value
+     * @param  Coordinates|array<int, mixed>|null  $configDefault
      */
-    public function from(Coordinates|array|null $value, ?array $configDefault = null): ?Coordinates
+    public function from(Coordinates|array|null $value, Coordinates|array|null $configDefault = null): ?Coordinates
     {
         if ($value instanceof Coordinates) {
             return $value;
         }
 
         if ($value === null) {
+            if ($configDefault instanceof Coordinates) {
+                return $configDefault;
+            }
+
             return $configDefault === null ? null : self::fromPair($configDefault, 'alfalaq.coordinates');
         }
 
         return self::fromPair($value, 'coordinates');
+    }
+
+    /**
+     * @param  Coordinates|array<int, mixed>|null  $value
+     * @param  Coordinates|array<int, mixed>|null  $configDefault
+     */
+    public function requireCoordinates(Coordinates|array|null $value, Coordinates|array|null $configDefault = null): Coordinates
+    {
+        return $this->from($value, $configDefault)
+            ?? throw new ValidationException('Invalid coordinates: none supplied and alfalaq.coordinates is null.');
     }
 
     /**

@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlFalaq\Laravel\Tests;
+
+use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
+use AlFalaq\Laravel\Contracts\AlFalaqService;
+use AlFalaq\Laravel\Facades\AlFalaq;
+use AlFalaq\Laravel\Facades\PrayerTimes;
+use AlFalaq\Laravel\Facades\Qibla;
+use AlFalaq\Laravel\Factories\CalculationParametersFactory;
+use AlFalaq\Laravel\Services\AlFalaqManager;
+use AlFalaq\Laravel\Services\PrayerTimesService;
+use AlFalaq\Laravel\Services\QiblaService;
+use Illuminate\Support\Facades\Facade;
+use Mockery;
+
+final class FacadeTest extends TestCase
+{
+    protected function tearDown(): void
+    {
+        Facade::clearResolvedInstances();
+        parent::tearDown();
+    }
+
+    public function test_each_facade_resolves_its_container_key(): void
+    {
+        self::assertInstanceOf(AlFalaqManager::class, AlFalaq::getFacadeRoot());
+        self::assertInstanceOf(PrayerTimesService::class, PrayerTimes::getFacadeRoot());
+        self::assertInstanceOf(QiblaService::class, Qibla::getFacadeRoot());
+    }
+
+    public function test_facades_are_mockable(): void
+    {
+        $schedule = PrayerTimesCalculator::defaultFor(
+            $this->app->make(CalculationParametersFactory::class)->from(),
+        )->calculate(
+            Coordinates::fromDegrees(3.1390, 101.6869),
+            CivilDate::fromYmd(2025, 3, 1),
+            $this->app->make(CalculationParametersFactory::class)->from(),
+        );
+
+        // The concrete service is final (governance rule); Mockery can only
+        // double a final class as a partial mock of an existing instance.
+        PrayerTimes::swap(Mockery::mock($this->app->make(PrayerTimesService::class))->makePartial());
+        PrayerTimes::shouldReceive('prayerTimes')->once()->andReturn($schedule);
+
+        self::assertSame($schedule, PrayerTimes::prayerTimes());
+    }
+
+    public function test_aggregate_facade_uses_the_contract_key(): void
+    {
+        self::assertSame(AlFalaqService::class, (new \ReflectionMethod(AlFalaq::class, 'getFacadeAccessor'))->invoke(null));
+    }
+}
