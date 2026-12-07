@@ -12,8 +12,9 @@ use AlFalaq\Laravel\Contracts\Clock;
 /**
  * Normalises edge date inputs into a core CivilDate.
  *
- * Reads the injected Clock only when the caller omits the date; relative or
- * empty strings are rejected so PHP's system clock is never consulted.
+ * Reads the injected Clock only when the caller omits the date. Strings must
+ * carry an absolute calendar date; relative expressions are rejected so PHP's
+ * system clock is never consulted.
  */
 final readonly class CivilDateResolver
 {
@@ -33,33 +34,37 @@ final readonly class CivilDateResolver
             return CivilDate::fromDateTime(\DateTimeImmutable::createFromInterface($date));
         }
 
-        $zone ??= $this->configuration->timezone();
-
         if (is_string($date)) {
             $value = trim($date);
 
-            if ($value === '' || preg_match('/\b(today|tomorrow|yesterday|now|noon|midnight)\b/i', $value) === 1) {
+            if (preg_match('/[[:cntrl:]]/', $date) === 1
+                || preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?$/', $value, $matches) !== 1
+                || ! checkdate((int) $matches[2], (int) $matches[3], (int) $matches[1])) {
                 throw new ValidationException(sprintf(
-                    'Invalid alfalaq.date: %s. Relative dates are not supported; omit the date to resolve today from the Clock.',
-                    $date,
+                    'Invalid alfalaq.date: %s. Provide an absolute YYYY-MM-DD date.',
+                    self::safe($value),
                 ));
             }
 
             try {
-                $instant = new \DateTimeImmutable($date, $zone);
+                // An absolute string fixes its own wall-clock date; the parsing
+                // zone cannot change it, so the configured zone is not read.
+                $instant = new \DateTimeImmutable($value, new \DateTimeZone('UTC'));
             } catch (\Exception) {
-                throw new ValidationException(sprintf('Invalid alfalaq.date: %s.', $date));
-            }
-
-            // PHP silently rolls invalid calendar dates into the next month.
-            if (preg_match('/^(\d{4}-\d{2}-\d{2})(?:[ T].*)?$/', $date, $matches) === 1
-                && $instant->format('Y-m-d') !== $matches[1]) {
-                throw new ValidationException(sprintf('Invalid alfalaq.date: %s.', $date));
+                throw new ValidationException(sprintf('Invalid alfalaq.date: %s.', self::safe($value)));
             }
 
             return CivilDate::fromDateTime($instant);
         }
 
-        return CivilDate::fromDateTime($this->clock->nowUtc()->setTimezone($zone));
+        return CivilDate::fromDateTime($this->clock->nowUtc()->setTimezone(
+            $zone ?? $this->configuration->timezone(),
+        ));
+    }
+
+    /** Strip control characters so untrusted values cannot forge log lines. */
+    private static function safe(string $value): string
+    {
+        return (string) preg_replace('/[[:cntrl:]]/', '', $value);
     }
 }

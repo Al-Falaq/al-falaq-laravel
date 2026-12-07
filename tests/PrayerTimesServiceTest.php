@@ -68,6 +68,21 @@ final class PrayerTimesServiceTest extends TestCase
         self::assertSame($expected, $overridden->timeFor(Prayer::FAJR)->format('H:i:s'));
     }
 
+    public function test_explicit_coordinates_ignore_invalid_configured_coordinates(): void
+    {
+        $this->app['config']->set('alfalaq.coordinates', 'not-a-pair');
+        $coordinates = Coordinates::fromDegrees(3.1390, 101.6869);
+        $date = CivilDate::fromYmd(2025, 3, 1);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+
+        self::assertSame(
+            PrayerTimesCalculator::defaultFor($parameters)
+                ->calculate($coordinates, $date, $parameters)->toArray(),
+            $this->app->make(PrayerTimesService::class)
+                ->prayerTimes($coordinates, $date, $parameters)->toArray(),
+        );
+    }
+
     public function test_metadata_sibling_returns_the_core_outcome(): void
     {
         $service = $this->app->make(PrayerTimesService::class);

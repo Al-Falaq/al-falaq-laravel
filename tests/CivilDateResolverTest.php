@@ -6,7 +6,9 @@ namespace AlFalaq\Laravel\Tests;
 
 use AlFalaq\AlFalaq\SharedKernel\Exceptions\ValidationException;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
+use AlFalaq\Laravel\Contracts\Clock;
 use AlFalaq\Laravel\Services\CivilDateResolver;
+use AlFalaq\Laravel\Tests\Doubles\SpyClock;
 use Illuminate\Support\Facades\Date;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -15,6 +17,7 @@ final class CivilDateResolverTest extends TestCase
     protected function tearDown(): void
     {
         Date::setTestNow();
+        SpyClock::$calls = 0;
         parent::tearDown();
     }
 
@@ -73,6 +76,10 @@ final class CivilDateResolverTest extends TestCase
             'now' => ['now'],
             'noon' => ['noon'],
             'midnight' => ['midnight'],
+            'time only' => ['12:30'],
+            'relative offset' => ['+1 day'],
+            'weekday' => ['next monday'],
+            'null byte' => ["2025-03-01\0"],
         ];
     }
 
@@ -93,6 +100,9 @@ final class CivilDateResolverTest extends TestCase
         return [
             'february' => ['2025-02-30'],
             'april' => ['2025-04-31'],
+            'not zero padded' => ['2025-2-30'],
+            'surrounding whitespace' => [' 2025-02-30 '],
+            'textual month' => ['February 30 2025'],
         ];
     }
 
@@ -119,6 +129,40 @@ final class CivilDateResolverTest extends TestCase
         $this->expectExceptionMessage('supported range is 1900–2100');
 
         $this->app->make(CivilDateResolver::class)->resolve('1850-01-01', new \DateTimeZone('UTC'));
+    }
+
+    public function test_relative_dates_are_rejected_without_reading_the_clock(): void
+    {
+        SpyClock::$calls = 0;
+        $this->app->instance(Clock::class, new SpyClock);
+        $resolver = $this->app->make(CivilDateResolver::class);
+
+        try {
+            $resolver->resolve('tomorrow');
+            self::fail('Expected a ValidationException.');
+        } catch (ValidationException) {
+            self::assertSame(0, SpyClock::$calls);
+        }
+    }
+
+    public function test_string_with_offset_does_not_read_configured_timezone(): void
+    {
+        $this->app['config']->set('alfalaq.timezone', 'Mars/Olympus');
+
+        $resolved = $this->app->make(CivilDateResolver::class)
+            ->resolve('2025-03-01T00:30:00+08:00');
+
+        self::assertSame('2025-03-01', $resolved->toUtcMidnight()->format('Y-m-d'));
+    }
+
+    public function test_exception_messages_do_not_echo_control_characters(): void
+    {
+        try {
+            $this->app->make(CivilDateResolver::class)->resolve("2025-03-01\nFAKE ENTRY");
+            self::fail('Expected a ValidationException.');
+        } catch (ValidationException $exception) {
+            self::assertStringNotContainsString("\n", $exception->getMessage());
+        }
     }
 
     public function test_invalid_config_timezone_does_not_break_an_explicit_instant(): void

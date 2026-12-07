@@ -74,9 +74,16 @@ final readonly class PrayerTimesService
             : $this->parameters->from(is_array($parameters) ? $parameters : []);
     }
 
-    /** @param  Coordinates|array<int, mixed>|null  $coordinates */
+    /**
+     * Resolve the observer location from the call or, only when omitted, config.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     */
     private function observer(Coordinates|array|null $coordinates): Coordinates
     {
-        return $this->coordinates->requireCoordinates($coordinates, $this->configuration->coordinates());
+        return $this->coordinates->requireCoordinates(
+            $coordinates,
+            $coordinates === null ? $this->configuration->coordinates() : null,
+        );
     }
 }
