@@ -22,7 +22,7 @@ This package does that wiring once, idiomatically, and keeps the core's rules in
 - **Container-friendly** — typed services, singletons only where they are safe, per-call calculators where parameters vary.
 - **Facades with a purpose** — `AlFalaq`, `PrayerTimes`, `Qibla`, `Crescent` and `Hijri` are available now as thin front doors to the same services. They are not a parallel implementation. To mock one, swap a partial of its final service: `PrayerTimes::swap(Mockery::mock(app(PrayerTimesService::class))->makePartial())`.
 - **Framework-accurate time** — Carbon is converted to core value objects at the edge; the core never sees Carbon or PHP's default timezone.
-- **Deterministic caching** — optional monthly-timetable caching keyed by the complete inputs *and* the calculation versions, so an algorithm change can never serve a stale row.
+- **Deterministic caching (M2)** — planned optional monthly-timetable caching keyed by the complete inputs *and* the calculation versions, so an algorithm change can never serve a stale row.
 - **Your results stay core results** — every public method returns the original al-falaq value objects and envelopes; provenance is opt-in through explicit `*WithMetadata()` siblings.
 
 See [DESIGN.md](DESIGN.md) for the founding design, boundaries, API surface, compatibility policy, and acceptance criteria.
