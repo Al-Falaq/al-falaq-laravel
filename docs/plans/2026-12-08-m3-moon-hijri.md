@@ -813,3 +813,14 @@ Reviewer checks performed against `DESIGN.md`, the shipped M0/M1 code, and the i
 **Parallelism map:** `SEQUENTIAL: Task0 -> Task1 -> Task2 -> Task3 -> Task4 -> Task5 -> Task6` (each task consumes the previous task's classes/bindings/contract; no independent group can be reordered).
 
 **Verdict:** `[OKAY]` — no blocking issues. The plan is internally consistent with the frozen signatures, the staged-contract rule, and the installed core API. Approved for execution.
+
+---
+
+## Post-execution review fixes
+
+A final branch review found no blocking issues but four minor gaps, all fixed before the PR:
+
+1. `MoonService::observer()` now reads `alfalaq.coordinates` only when the caller omits coordinates, matching the M1 services. A malformed config value can no longer break a valid explicit-coordinate call (new regression test added).
+2. Tests now prove explicit coordinates and explicit calendar keys beat different config defaults, rather than mirroring the shipped defaults: `MoonServiceTest`, `ParityTest`, `HijriServiceTest`.
+3. `CalendarRegistryTest` and `ParityTest` now assert the country for non-MY MABIMS keys (ID/SG/BN), so a table-mapping regression cannot pass silently.
+4. `DESIGN.md` §17.2 now lists the invalid `string` date/instant as a bridge-side `ValidationException` case.

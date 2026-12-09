@@ -60,19 +60,35 @@ final class MoonServiceTest extends TestCase
         );
     }
 
-    public function test_explicit_coordinates_are_used_verbatim(): void
+    public function test_explicit_coordinates_win_over_the_config_default(): void
     {
+        $this->app['config']->set('alfalaq.coordinates', [48.8566, 2.3522]);
+
         $service = $this->app->make(MoonService::class);
         $coordinates = Coordinates::fromDegrees(3.1390, 101.6869);
         $date = CivilDate::fromYmd(2025, 3, 1);
+        $expected = CrescentCalculator::default()->atSunset($coordinates, $date)->toArray();
+
+        self::assertSame($expected, $service->crescentGeometry($coordinates, $date)->toArray());
+        self::assertSame($expected, $service->crescentGeometry([3.1390, 101.6869], $date)->toArray());
+        self::assertNotSame($expected, $service->crescentGeometry(date: $date)->toArray());
+    }
+
+    public function test_explicit_coordinates_do_not_read_a_malformed_config_default(): void
+    {
+        $this->app['config']->set('alfalaq.coordinates', 'not-a-pair');
+
+        $actual = $this->app->make(MoonService::class)->crescentGeometry(
+            [3.1390, 101.6869],
+            CivilDate::fromYmd(2025, 3, 1),
+        );
 
         self::assertSame(
-            $service->crescentGeometry(date: $date)->toArray(),
-            $service->crescentGeometry($coordinates, $date)->toArray(),
-        );
-        self::assertSame(
-            $service->crescentGeometry(date: $date)->toArray(),
-            $service->crescentGeometry([3.1390, 101.6869], $date)->toArray(),
+            CrescentCalculator::default()->atSunset(
+                Coordinates::fromDegrees(3.1390, 101.6869),
+                CivilDate::fromYmd(2025, 3, 1),
+            )->toArray(),
+            $actual->toArray(),
         );
     }
 

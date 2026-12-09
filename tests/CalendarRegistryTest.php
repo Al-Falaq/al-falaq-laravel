@@ -63,11 +63,25 @@ final class CalendarRegistryTest extends TestCase
         $this->app->make(CalendarRegistry::class)->resolve($key);
     }
 
-    public function test_mabims_key_keeps_the_country_distinct(): void
+    /**
+     * @return array<string, array{string, MabimsCountry}>
+     */
+    public static function mabimsCountries(): array
     {
-        $calendar = $this->app->make(CalendarRegistry::class)->resolve('mabims:my');
+        return [
+            'lowercase MY' => ['mabims:my', MabimsCountry::MY],
+            'lowercase ID' => ['mabims:id', MabimsCountry::ID],
+            'mixed-case SG' => ['mabims:Sg', MabimsCountry::SG],
+            'uppercase BN' => ['mabims:BN', MabimsCountry::BN],
+        ];
+    }
+
+    #[DataProvider('mabimsCountries')]
+    public function test_mabims_key_selects_the_matching_country_table(string $key, MabimsCountry $expected): void
+    {
+        $calendar = $this->app->make(CalendarRegistry::class)->resolve($key);
 
         self::assertInstanceOf(MabimsCalendar::class, $calendar);
-        self::assertSame(MabimsCountry::MY, $calendar->country());
+        self::assertSame($expected, $calendar->country());
     }
 }

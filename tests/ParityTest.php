@@ -132,14 +132,16 @@ final class ParityTest extends TestCase
         self::assertInstanceOf(MabimsCalendar::class, $mabims);
         self::assertSame('mabims', $mabims->name());
         self::assertSame(MabimsCountry::MY, $mabims->country());
-        self::assertSame(
-            (new MabimsCalendar(MabimsCountry::ID))->name(),
-            $manager->calendar('mabims:id')->name(),
-        );
+        $indonesia = $manager->calendar('mabims:id');
+        self::assertInstanceOf(MabimsCalendar::class, $indonesia);
+        self::assertSame((new MabimsCalendar(MabimsCountry::ID))->name(), $indonesia->name());
+        self::assertSame(MabimsCountry::ID, $indonesia->country());
     }
 
     public function test_crescent_geometry_matches_a_direct_core_call(): void
     {
+        $this->app['config']->set('alfalaq.coordinates', [48.8566, 2.3522]);
+
         $coordinates = $this->coordinates();
         $date = $this->date();
         $expected = CrescentCalculator::default()->atSunset($coordinates, $date)->toArray();

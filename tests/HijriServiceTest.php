@@ -20,21 +20,24 @@ final class HijriServiceTest extends TestCase
 {
     public function test_compact_and_metadata_results_match_direct_core_calls(): void
     {
+        $this->app['config']->set('alfalaq.calendar', 'tabular');
+
         $service = $this->app->make(HijriService::class);
         $instant = new \DateTimeImmutable('2025-03-01 12:00:00', new \DateTimeZone('Asia/Kuala_Lumpur'));
-        $calendar = new UmmAlQuraCalendar;
+        $configured = new TabularCalendar;
+        $explicit = new UmmAlQuraCalendar;
         $converter = GregorianToHijriConverter::default();
 
         self::assertSame(
-            $converter->convert($instant, $calendar)->toArray(),
+            $converter->convert($instant, $configured)->toArray(),
             $service->hijri($instant)->toArray(),
         );
         self::assertSame(
-            $converter->convert($instant, $calendar)->toArray(),
+            $converter->convert($instant, $explicit)->toArray(),
             $service->hijri($instant, 'uqu')->toArray(),
         );
         self::assertSame(
-            $converter->convertWithMetadata($instant, $calendar)->toArray(),
+            $converter->convertWithMetadata($instant, $configured)->toArray(),
             $service->hijriWithMetadata($instant)->toArray(),
         );
     }

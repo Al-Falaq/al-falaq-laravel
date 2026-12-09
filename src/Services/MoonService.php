@@ -80,7 +80,10 @@ final readonly class MoonService
     /** @param  Coordinates|array<int, mixed>|null  $coordinates */
     private function observer(Coordinates|array|null $coordinates): Coordinates
     {
-        return $this->coordinates->requireCoordinates($coordinates, $this->configuration->coordinates());
+        return $this->coordinates->requireCoordinates(
+            $coordinates,
+            $coordinates === null ? $this->configuration->coordinates() : null,
+        );
     }
 
     private function date(\DateTimeInterface|string|CivilDate|null $date, ?\DateTimeZone $zone): CivilDate

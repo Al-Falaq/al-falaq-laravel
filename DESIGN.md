@@ -713,7 +713,7 @@ Cache failures (store unavailable, serialization error) are logged through Larav
 ## 17. Error handling
 
 1. Core exceptions (`ValidationException`, `ConfigurationException`, `AstronomicalException`, Hijri range exceptions) propagate **unchanged** from facades and services.
-2. The bridge adds its own `ValidationException` only for adapter-side input errors: an unknown calendar key, a malformed `[lat, lon]` pair, an invalid config enum value, or a missing `cache_discriminator` when a custom calculator is bound.
+2. The bridge adds its own `ValidationException` only for adapter-side input errors: an unknown calendar key, a malformed `[lat, lon]` pair, an invalid config enum value, an invalid `string` date or instant (including relative expressions), or a missing `cache_discriminator` when a custom calculator is bound.
 3. No catch-and-guess: undefined Maghrib, an out-of-range Hijri year, or `NONE` without explicit parameters is never replaced with a neighbouring day, a default authority, or a default method.
 4. HTTP translation (`catch` → JSON 422) belongs in the application's exception handler or a documented controller example, not in the package.
 5. Exception messages name the offending key or input so logs stay actionable, mirroring core conventions.
