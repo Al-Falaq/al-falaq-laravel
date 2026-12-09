@@ -87,4 +87,26 @@ final class ClockSpyTest extends TestCase
 
         self::assertSame(0, SpyClock::$calls);
     }
+
+    public function test_next_prayer_with_explicit_now_never_reads_the_clock(): void
+    {
+        $service = $this->app->make(PrayerTimesService::class);
+        $today = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 1));
+        $tomorrow = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 2));
+
+        $service->nextPrayer($today, $tomorrow, new \DateTimeImmutable('2025-03-01 10:00:00', new \DateTimeZone('UTC')));
+
+        self::assertSame(0, SpyClock::$calls);
+    }
+
+    public function test_next_prayer_with_omitted_now_reads_the_clock_exactly_once(): void
+    {
+        $service = $this->app->make(PrayerTimesService::class);
+        $today = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 1));
+        $tomorrow = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 2));
+
+        $service->nextPrayer($today, $tomorrow);
+
+        self::assertSame(1, SpyClock::$calls);
+    }
 }

@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace AlFalaq\Laravel\Tests;
 
 use AlFalaq\AlFalaq\Prayer\Enums\Prayer;
+use AlFalaq\AlFalaq\Prayer\Services\NextPrayerResolver;
 use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
+use AlFalaq\AlFalaq\Prayer\Services\SunnahCalculator;
+use AlFalaq\AlFalaq\Prayer\Services\TimetableService;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\NextPrayer;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\SunnahTimes;
 use AlFalaq\AlFalaq\SharedKernel\Exceptions\ValidationException;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
@@ -105,5 +110,114 @@ final class PrayerTimesServiceTest extends TestCase
         $this->expectExceptionMessage('coordinates');
 
         $this->app->make(PrayerTimesService::class)->prayerTimes(date: CivilDate::fromYmd(2025, 3, 1));
+    }
+
+    public function test_timetable_matches_direct_core_call(): void
+    {
+        $service = $this->app->make(PrayerTimesService::class);
+        $coordinates = Coordinates::fromDegrees(3.1390, 101.6869);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from(['method' => 'jakim']);
+
+        $expected = TimetableService::default()->monthly($coordinates, 2025, 3, $parameters);
+        $actual = $service->timetable(2025, 3, $coordinates, $parameters, 'regression-key');
+
+        self::assertCount(31, $actual);
+        self::assertSame(
+            array_map(static fn ($row): array => $row->toArray(), $expected),
+            array_map(static fn ($row): array => $row->toArray(), $actual),
+        );
+    }
+
+    public function test_timetable_metadata_matches_direct_core_call(): void
+    {
+        $service = $this->app->make(PrayerTimesService::class);
+        $coordinates = Coordinates::fromDegrees(3.1390, 101.6869);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from(['method' => 'jakim']);
+
+        $expected = TimetableService::default()->monthlyWithMetadata($coordinates, 2025, 3, $parameters);
+        $actual = $service->timetableWithMetadata(2025, 3, $coordinates, $parameters);
+
+        self::assertCount(31, $actual);
+        self::assertSame(
+            array_map(static fn ($row): array => $row->toArray(), $expected),
+            array_map(static fn ($row): array => $row->toArray(), $actual),
+        );
+    }
+
+    public function test_invalid_month_propagates_the_core_exception(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $this->app->make(PrayerTimesService::class)->timetable(2025, 13);
+    }
+
+    public function test_per_call_parameters_change_the_timetable(): void
+    {
+        $service = $this->app->make(PrayerTimesService::class);
+        $coordinates = Coordinates::fromDegrees(60.0, 17.0);
+
+        $default = $service->timetable(2025, 6, $coordinates)[14]->timeFor(Prayer::FAJR)->format('H:i:s');
+        $overridden = $service->timetable(2025, 6, $coordinates, ['high_latitude_rule' => 'seventh_of_night'])[14]
+            ->timeFor(Prayer::FAJR)
+            ->format('H:i:s');
+
+        self::assertNotSame($default, $overridden);
+    }
+
+    public function test_next_prayer_uses_the_edge_clock_when_now_is_omitted(): void
+    {
+        Date::setTestNow('2025-03-01 10:00:00');
+
+        $service = $this->app->make(PrayerTimesService::class);
+        $today = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 1));
+        $tomorrow = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 2));
+        $expected = NextPrayerResolver::default()->resolve(
+            $today,
+            $tomorrow,
+            new \DateTimeImmutable('2025-03-01 10:00:00', new \DateTimeZone('UTC')),
+        );
+        $actual = $service->nextPrayer($today, $tomorrow);
+
+        self::assertInstanceOf(NextPrayer::class, $actual);
+        self::assertEquals($expected, $actual);
+        self::assertSame($expected->prayer, $actual->prayer);
+        self::assertSame($expected->at->format(DATE_ATOM), $actual->at->format(DATE_ATOM));
+        self::assertSame($expected->inSeconds, $actual->inSeconds);
+    }
+
+    public function test_next_prayer_converts_an_explicit_non_utc_now(): void
+    {
+        $service = $this->app->make(PrayerTimesService::class);
+        $today = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 1));
+        $tomorrow = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 2));
+        $local = new \DateTimeImmutable('2025-03-01 11:00:00', new \DateTimeZone('Asia/Kuala_Lumpur'));
+        $expected = NextPrayerResolver::default()->resolve(
+            $today,
+            $tomorrow,
+            new \DateTimeImmutable('2025-03-01 03:00:00', new \DateTimeZone('UTC')),
+        );
+
+        self::assertEquals($expected, $service->nextPrayer($today, $tomorrow, $local));
+    }
+
+    public function test_sunnah_matches_direct_core_call(): void
+    {
+        $service = $this->app->make(PrayerTimesService::class);
+        $coordinates = Coordinates::fromDegrees(3.1390, 101.6869);
+        $date = CivilDate::fromYmd(2025, 3, 1);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from(['method' => 'jakim']);
+        $expected = SunnahCalculator::fromCalculator(
+            PrayerTimesCalculator::defaultFor($parameters),
+            $coordinates,
+            $date,
+            $parameters,
+        )->calculate();
+        $actual = $service->sunnah($coordinates, $date, $parameters);
+
+        self::assertInstanceOf(SunnahTimes::class, $actual);
+        self::assertEquals($expected, $actual);
+        foreach (['middleOfNight', 'firstThird', 'lastThird', 'fajr', 'maghrib'] as $field) {
+            self::assertSame($expected->{$field}->format(DATE_ATOM), $actual->{$field}->format(DATE_ATOM));
+        }
     }
 }
