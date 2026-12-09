@@ -13,6 +13,7 @@ use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Services\HijriService;
 use AlFalaq\Laravel\Tests\Doubles\FixedOffsetStore;
+use AlFalaq\Laravel\Tests\Doubles\RecordingDateTime;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class HijriServiceTest extends TestCase
@@ -108,20 +109,47 @@ final class HijriServiceTest extends TestCase
         self::assertSame('2025-03-01T00:30:00+00:00', data_get($overridden, 'metadata.input.instant'));
     }
 
+    public function test_surrounding_whitespace_is_trimmed_before_parsing(): void
+    {
+        $service = $this->app->make(HijriService::class);
+
+        self::assertSame(
+            $service->hijri('2025-03-01 12:00:00')->toArray(),
+            $service->hijri(' 2025-03-01 12:00:00 ')->toArray(),
+        );
+    }
+
+    public function test_datetime_immutable_is_passed_to_core_verbatim(): void
+    {
+        $plain = new \DateTimeImmutable('2025-03-01 12:00:00', new \DateTimeZone('UTC'));
+        $expected = $this->app->make(HijriService::class)->hijri($plain, 'uqu');
+        $instant = new RecordingDateTime('2025-03-01 12:00:00', new \DateTimeZone('UTC'));
+
+        $actual = $this->app->make(HijriService::class)->hijri($instant, 'uqu');
+
+        self::assertSame($expected->toArray(), $actual->toArray());
+        self::assertGreaterThan(0, $instant->formatCalls, 'Core must receive the original instant, not a copy.');
+    }
+
     /**
      * @return array<string, array{string}>
      */
-    public static function relativeStrings(): array
+    public static function invalidStringInstants(): array
     {
         return [
             'now' => ['now'],
             'tomorrow' => ['tomorrow'],
             'relative with anchor' => ['2025-03-01 +1 day'],
+            'prefixed absolute date' => ['x2025-03-01'],
+            'suffixed absolute date' => ['2025-03-01x'],
+            'impossible day' => ['2025-02-30'],
+            'impossible month' => ['2025-13-01'],
+            'zero year' => ['0000-02-28'],
         ];
     }
 
-    #[DataProvider('relativeStrings')]
-    public function test_relative_instant_strings_are_rejected(string $instant): void
+    #[DataProvider('invalidStringInstants')]
+    public function test_invalid_instant_strings_are_rejected(string $instant): void
     {
         $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('alfalaq.instant');

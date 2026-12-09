@@ -602,6 +602,8 @@ The signatures in §11.1 are concrete from the milestone that introduces them; n
 | M2 | `timetable()`, `timetableWithMetadata()`, `nextPrayer()`, `sunnah()` (including the cache controls in the timetable signatures) |
 | M3 | `calendar()`, `crescentGeometry()`, `crescentVerdicts()`, `hijri()` and their `*WithMetadata()` siblings |
 
+M3 shipped before M2. The contract therefore currently declares the five M1 methods plus `calendar()`, `crescentGeometry()`, `crescentVerdicts()`, `hijri()`, `crescentGeometryWithMetadata()`, `crescentEvaluationWithMetadata()` and `hijriWithMetadata()`. The M2 row stays pending; its methods are added only when M2 is implemented. No §11.1 signature changed.
+
 A signature may change only in these cases:
 
 1. **Milestone addition** — a later milestone adds a declared method; existing signatures are untouched.
@@ -804,11 +806,11 @@ Detailed algorithm and provenance documentation stays in the core repository; th
 |---|---|---|
 | **M0 — Foundation** | Provider, config, config reader, factories, clock seam, service container bindings, discovery smoke test | Discovery + config-cache + boundary tests green |
 | **M1 — Prayer & Qibla** | `PrayerTimesService`, `QiblaService`, `AlFalaqManager`, `AlFalaq` / `PrayerTimes` / `Qibla` facades, parity tests | Parity + facade mocking green |
-| **M2 — Time & caching** | Next prayer, Sunnah, monthly timetable, version-aware cache, `TimetableCache` tests | Clock + cache invalidation tests green |
-| **M3 — Moon & Hijri** | `MoonService`, `HijriService`, calendar registry, remaining facades, metadata siblings | Full parity suite + core exception propagation tests green |
+| **M2 — Time & caching** | Next prayer, Sunnah, monthly timetable, version-aware cache, `TimetableCache` tests | Clock + cache invalidation tests green — **deferred**; no M2 method is in the contract yet |
+| **M3 — Moon & Hijri** | `MoonService`, `HijriService`, calendar registry, remaining facades, metadata siblings | Full parity suite + core exception propagation tests green — **shipped** on `feat/m3-moon-hijri` |
 | **M4 — Release** | API docs, examples, changelog, CI matrix, maintainer sign-off (al-falaq core team), v0.1.0 tag | `composer validate --strict`, Pint, PHPStan, full matrix |
 
-Milestones are additive; none changes a core file.
+Milestones are additive; none changes a core file. M3 was implemented ahead of M2: the staged contract currently contains the M1 + M3 methods (§11.6), and M2 will add its four methods when it is implemented.
 
 ---
 

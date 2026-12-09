@@ -80,6 +80,8 @@ final class CivilDateResolverTest extends TestCase
             'relative offset' => ['+1 day'],
             'weekday' => ['next monday'],
             'null byte' => ["2025-03-01\0"],
+            'prefixed absolute date' => ['x2025-03-01'],
+            'suffixed absolute date' => ['2025-03-01x'],
         ];
     }
 
@@ -121,6 +123,14 @@ final class CivilDateResolverTest extends TestCase
             ->resolve('2024-02-29', new \DateTimeZone('UTC'));
 
         self::assertSame('2024-02-29', $resolved->toUtcMidnight()->format('Y-m-d'));
+    }
+
+    public function test_surrounding_whitespace_on_a_valid_date_is_trimmed(): void
+    {
+        $resolved = $this->app->make(CivilDateResolver::class)
+            ->resolve(' 2025-03-01 ', new \DateTimeZone('UTC'));
+
+        self::assertSame('2025-03-01', $resolved->toUtcMidnight()->format('Y-m-d'));
     }
 
     public function test_core_validation_exception_propagates_unchanged(): void
