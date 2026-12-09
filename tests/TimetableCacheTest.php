@@ -36,8 +36,12 @@ final class TimetableCacheTest extends TestCase
     {
         $parameters = $this->app->make(CalculationParametersFactory::class)->from();
 
-        return [PrayerTimesCalculator::defaultFor($parameters)
-            ->calculate($this->coordinates(), CivilDate::fromYmd(2025, 3, 1), $parameters)];
+        $calculator = PrayerTimesCalculator::defaultFor($parameters);
+
+        return [
+            $calculator->calculate($this->coordinates(), CivilDate::fromYmd(2025, 3, 1), $parameters),
+            $calculator->calculate($this->coordinates(), CivilDate::fromYmd(2025, 3, 2), $parameters),
+        ];
     }
 
     public function test_key_is_stable_for_identical_inputs(): void
@@ -109,12 +113,15 @@ final class TimetableCacheTest extends TestCase
         };
 
         $first = $cache->remember('test-key', $compute, true, null, null);
-        self::assertCount(1, $first);
+        self::assertCount(2, $first);
         self::assertSame($rows[0]->toArray(), $first[0]->toArray());
+        self::assertSame($rows[1]->toArray(), $first[1]->toArray());
         self::assertContains('forever', $repository->calls);
 
         $second = $cache->remember('test-key', $compute, true, null, null);
+        self::assertCount(2, $second);
         self::assertSame($first[0]->toArray(), $second[0]->toArray());
+        self::assertSame($first[1]->toArray(), $second[1]->toArray());
         self::assertSame(1, $computes);
         self::assertSame(2, $factory->storeCalls);
     }
@@ -127,7 +134,9 @@ final class TimetableCacheTest extends TestCase
 
         $result = $cache->remember('key', static fn (): array => $rows, false, null, null);
 
+        self::assertCount(2, $result);
         self::assertSame($rows[0]->toArray(), $result[0]->toArray());
+        self::assertSame($rows[1]->toArray(), $result[1]->toArray());
         self::assertSame(0, $factory->storeCalls);
     }
 
@@ -140,7 +149,9 @@ final class TimetableCacheTest extends TestCase
 
         $result = $cache->remember('key', static fn (): array => $rows, true, null, null);
 
+        self::assertCount(2, $result);
         self::assertSame($rows[0]->toArray(), $result[0]->toArray());
+        self::assertSame($rows[1]->toArray(), $result[1]->toArray());
         self::assertContains('forever', $repository->calls);
     }
 
@@ -154,8 +165,12 @@ final class TimetableCacheTest extends TestCase
 
         $result = $cache->remember('key', static fn (): array => $rows, true, null, null);
 
+        self::assertCount(2, $result);
         self::assertSame($rows[0]->toArray(), $result[0]->toArray());
+        self::assertSame($rows[1]->toArray(), $result[1]->toArray());
         self::assertContains('warning', $logger->levels);
+        self::assertSame('alfalaq timetable cache read failed', $logger->messages[0] ?? null);
+        self::assertArrayHasKey('exception', $logger->contexts[0] ?? []);
     }
 
     public function test_write_failure_is_logged_and_result_still_returned(): void
@@ -168,8 +183,12 @@ final class TimetableCacheTest extends TestCase
 
         $result = $cache->remember('key', static fn (): array => $rows, true, null, null);
 
+        self::assertCount(2, $result);
         self::assertSame($rows[0]->toArray(), $result[0]->toArray());
+        self::assertSame($rows[1]->toArray(), $result[1]->toArray());
         self::assertContains('warning', $logger->levels);
+        self::assertSame('alfalaq timetable cache write failed', $logger->messages[0] ?? null);
+        self::assertArrayHasKey('exception', $logger->contexts[0] ?? []);
     }
 
     public function test_configured_ttl_is_forwarded_to_put(): void
@@ -181,8 +200,30 @@ final class TimetableCacheTest extends TestCase
 
         $result = $cache->remember('key', static fn (): array => $rows, true, 'redis', 60);
 
+        self::assertCount(2, $result);
         self::assertSame($rows[0]->toArray(), $result[0]->toArray());
+        self::assertSame($rows[1]->toArray(), $result[1]->toArray());
         self::assertContains('put', $repository->calls);
+    }
+
+    public function test_associative_cached_value_is_discarded(): void
+    {
+        $rows = $this->rows();
+        $repository = new RecordingCacheRepository;
+        $repository->forever('key', ['first' => $rows[0]]);
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), $this->app, new RecordingLogger, '1.0.0');
+
+        $result = $cache->remember('key', static fn (): array => $rows, true, null, null);
+
+        self::assertCount(2, $result);
+    }
+
+    public function test_canonicalisation_sorts_nested_keys_recursively(): void
+    {
+        $method = new \ReflectionMethod(TimetableCache::class, 'sortRecursive');
+        $sorted = $method->invoke(null, ['b' => ['z' => 1, 'a' => 2], 'a' => 3]);
+
+        self::assertSame(['a' => 3, 'b' => ['a' => 2, 'z' => 1]], $sorted);
     }
 
     public function test_default_binding_is_detected(): void

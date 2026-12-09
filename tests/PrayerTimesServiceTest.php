@@ -16,6 +16,9 @@ use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Services\PrayerTimesService;
+use AlFalaq\Laravel\Tests\Doubles\RecordingCacheFactory;
+use AlFalaq\Laravel\Tests\Doubles\RecordingCacheRepository;
+use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Support\Facades\Date;
 
 final class PrayerTimesServiceTest extends TestCase
@@ -219,5 +222,94 @@ final class PrayerTimesServiceTest extends TestCase
         foreach (['middleOfNight', 'firstThird', 'lastThird', 'fajr', 'maghrib'] as $field) {
             self::assertSame($expected->{$field}->format(DATE_ATOM), $actual->{$field}->format(DATE_ATOM));
         }
+    }
+
+    /** @return array{PrayerTimesService, RecordingCacheFactory, RecordingCacheRepository} */
+    private function timetableServiceWithRecordingCache(bool $enabled, string $binding = 'default'): array
+    {
+        $this->app['config']->set('alfalaq.cache', [
+            'enabled' => $enabled,
+            'store' => null,
+            'ttl' => null,
+            'prefix' => 'alfalaq:',
+        ]);
+
+        if ($binding === 'bind') {
+            $this->app->bind(TimetableService::class, static fn (): TimetableService => TimetableService::default());
+        } elseif ($binding === 'instance') {
+            $this->app->instance(TimetableService::class, TimetableService::default());
+        }
+
+        $repository = new RecordingCacheRepository;
+        $factory = new RecordingCacheFactory($repository);
+        $this->app->instance(Factory::class, $factory);
+
+        return [$this->app->make(PrayerTimesService::class), $factory, $repository];
+    }
+
+    public function test_enabled_cache_is_used_with_the_default_binding_without_discriminator(): void
+    {
+        [$service, $factory, $repository] = $this->timetableServiceWithRecordingCache(true);
+        $rows = $service->timetable(2025, 2);
+
+        self::assertCount(28, $rows);
+        self::assertSame(1, $factory->storeCalls);
+        self::assertSame(['get', 'forever'], $repository->calls);
+    }
+
+    public function test_enabled_cache_is_used_with_the_default_binding_with_discriminator(): void
+    {
+        [$service, $factory] = $this->timetableServiceWithRecordingCache(true);
+        $rows = $service->timetable(2025, 2, cacheDiscriminator: 'host-calculator');
+
+        self::assertCount(28, $rows);
+        self::assertSame(1, $factory->storeCalls);
+    }
+
+    public function test_enabled_cache_is_bypassed_for_bound_custom_timetable_without_discriminator(): void
+    {
+        [$service, $factory, $repository] = $this->timetableServiceWithRecordingCache(true, 'bind');
+        $rows = $service->timetable(2025, 2);
+
+        self::assertCount(28, $rows);
+        self::assertSame(0, $factory->storeCalls);
+        self::assertSame([], $repository->calls);
+    }
+
+    public function test_enabled_cache_is_bypassed_for_instance_custom_timetable_without_discriminator(): void
+    {
+        [$service, $factory, $repository] = $this->timetableServiceWithRecordingCache(true, 'instance');
+        $rows = $service->timetable(2025, 2);
+
+        self::assertCount(28, $rows);
+        self::assertSame(0, $factory->storeCalls);
+        self::assertSame([], $repository->calls);
+    }
+
+    public function test_enabled_cache_is_used_for_custom_timetable_with_discriminator(): void
+    {
+        [$service, $factory] = $this->timetableServiceWithRecordingCache(true, 'bind');
+        $rows = $service->timetable(2025, 2, cacheDiscriminator: 'host-calculator');
+
+        self::assertCount(28, $rows);
+        self::assertSame(1, $factory->storeCalls);
+    }
+
+    public function test_disabled_cache_is_never_used_with_default_binding(): void
+    {
+        [$service, $factory] = $this->timetableServiceWithRecordingCache(false);
+        $rows = $service->timetable(2025, 2);
+
+        self::assertCount(28, $rows);
+        self::assertSame(0, $factory->storeCalls);
+    }
+
+    public function test_disabled_cache_is_never_used_with_custom_binding_and_discriminator(): void
+    {
+        [$service, $factory] = $this->timetableServiceWithRecordingCache(false, 'bind');
+        $rows = $service->timetable(2025, 2, cacheDiscriminator: 'host-calculator');
+
+        self::assertCount(28, $rows);
+        self::assertSame(0, $factory->storeCalls);
     }
 }
