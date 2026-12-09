@@ -238,6 +238,15 @@ final class PrayerTimesServiceTest extends TestCase
             $this->app->bind(TimetableService::class, static fn (): TimetableService => TimetableService::default());
         } elseif ($binding === 'instance') {
             $this->app->instance(TimetableService::class, TimetableService::default());
+        } elseif ($binding === 'extend') {
+            $this->app->extend(
+                TimetableService::class,
+                static fn (TimetableService $service): TimetableService => new TimetableService(PrayerTimesCalculator::default()),
+            );
+        } elseif ($binding === 'contextual') {
+            $this->app->when(PrayerTimesService::class)
+                ->needs(TimetableService::class)
+                ->give(static fn (): TimetableService => new TimetableService(PrayerTimesCalculator::default()));
         }
 
         $repository = new RecordingCacheRepository;
@@ -311,5 +320,35 @@ final class PrayerTimesServiceTest extends TestCase
 
         self::assertCount(28, $rows);
         self::assertSame(0, $factory->storeCalls);
+    }
+
+    public function test_enabled_cache_is_bypassed_for_extended_timetable_without_discriminator(): void
+    {
+        [$service, $factory, $repository] = $this->timetableServiceWithRecordingCache(true, 'extend');
+        $rows = $service->timetable(2025, 2);
+
+        self::assertCount(28, $rows);
+        self::assertSame(0, $factory->storeCalls);
+        self::assertSame([], $repository->calls);
+    }
+
+    public function test_enabled_cache_is_bypassed_for_contextual_timetable_without_discriminator(): void
+    {
+        [$service, $factory, $repository] = $this->timetableServiceWithRecordingCache(true, 'contextual');
+        $rows = $service->timetable(2025, 2);
+
+        self::assertCount(28, $rows);
+        self::assertSame(0, $factory->storeCalls);
+        self::assertSame([], $repository->calls);
+    }
+
+    public function test_timetable_metadata_never_touches_the_cache(): void
+    {
+        [$service, $factory, $repository] = $this->timetableServiceWithRecordingCache(true);
+        $rows = $service->timetableWithMetadata(2025, 2);
+
+        self::assertCount(28, $rows);
+        self::assertSame(0, $factory->storeCalls);
+        self::assertSame([], $repository->calls);
     }
 }

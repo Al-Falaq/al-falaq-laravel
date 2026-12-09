@@ -578,3 +578,14 @@ A `php-architect` subagent reviewed the committed plan and returned **[REJECT]**
 Non-blocking reviewer notes also applied: every new contract/service method has a prose docblock summary, and the README example uses the frozen named argument `cacheDiscriminator:`.
 
 **Verdict after fixes:** `[OKAY]` — no blocking issues remain; sequential task order is unchanged.
+
+## Post-implementation review fixes
+
+A dedicated branch review found no blocking issues but six valid notes, all fixed before the PR:
+
+1. **Override detection hardened:** the boolean-marker probe missed `extend()` and contextual bindings. The provider now registers every instance its default binding creates in a WeakMap-backed `DefaultTimetableMarker`, and `TimetableCache::usesDefaultCalculator()` checks the injected instance's identity. Service-level tests cover `bind()`, `instance()`, `extend()` and contextual overrides.
+2. **Golden cache key:** `TimetableCacheTest` pins an exact SHA-256 key, so dropping either calculation-version constant from the canonical input fails the suite.
+3. **Error-policy reconciliation:** DESIGN §17.2 no longer lists a missing discriminator as a `ValidationException`; §11.4 now states that it bypasses caching.
+4. **Metadata caching pinned:** a recording-store test asserts `timetableWithMetadata()` never touches the cache.
+5. **Dependency inventory:** DESIGN §4.2 lists `composer-runtime-api` and `psr/log` with their purposes.
+6. **Class summaries:** `PrayerTimesService` and `AlFalaqManager` docblocks now describe the post-M2 responsibilities.

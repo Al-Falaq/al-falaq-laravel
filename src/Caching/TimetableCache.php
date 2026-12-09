@@ -12,7 +12,6 @@ use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\LibraryVersion;
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\Repository;
-use Illuminate\Contracts\Container\Container;
 use Psr\Log\LoggerInterface;
 
 /** Opt-in, version-complete cache for compact monthly timetables. */
@@ -22,7 +21,7 @@ final readonly class TimetableCache
 
     public function __construct(
         private Factory $cache,
-        private Container $container,
+        private DefaultTimetableMarker $defaultMarker,
         private LoggerInterface $logger,
         private string $packageVersion,
     ) {}
@@ -97,23 +96,14 @@ final readonly class TimetableCache
     }
 
     /**
-     * Whether the container still uses the calculator-free binding the package registered.
+     * Whether this exact instance came from the calculator-free binding the package registered.
      *
-     * Only the Container contract's make() is used: the default binding sets the
-     * marker when it runs, so both bind() and instance() overrides stay visible.
+     * Identity, not a re-resolution of the binding, is checked: bind(), instance(),
+     * extend() and contextual overrides all supply a different instance.
      */
-    public function usesDefaultCalculator(): bool
+    public function usesDefaultCalculator(TimetableService $candidate): bool
     {
-        $marker = $this->container->make(self::DEFAULT_BINDING_KEY);
-
-        if (! $marker instanceof DefaultTimetableMarker) {
-            return false;
-        }
-
-        $marker->used = false;
-        $this->container->make(TimetableService::class);
-
-        return $marker->used;
+        return $this->defaultMarker->knows($candidate);
     }
 
     /** @param  array<mixed>  $value */

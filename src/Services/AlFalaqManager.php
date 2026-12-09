@@ -24,7 +24,7 @@ use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Contracts\AlFalaqService;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 
-/** Aggregate implementation of the M1 AlFalaqService contract. */
+/** Aggregate implementation of the AlFalaqService contract (M1, M2 and M3 methods). */
 final readonly class AlFalaqManager implements AlFalaqService
 {
     public function __construct(

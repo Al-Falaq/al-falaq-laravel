@@ -12,6 +12,7 @@ use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerSchedule;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\LibraryVersion;
+use AlFalaq\Laravel\Caching\DefaultTimetableMarker;
 use AlFalaq\Laravel\Caching\TimetableCache;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Tests\Doubles\RecordingCacheFactory;
@@ -73,7 +74,7 @@ final class TimetableCacheTest extends TestCase
 
         $otherVersion = new TimetableCache(
             new RecordingCacheFactory(new RecordingCacheRepository),
-            $this->app,
+            new DefaultTimetableMarker,
             new RecordingLogger,
             '9.9.9',
         );
@@ -83,6 +84,23 @@ final class TimetableCacheTest extends TestCase
         );
         self::assertSame('0.5.0', LibraryVersion::CURRENT);
         self::assertSame('method-defaults-v2', CalculationMethod::SOURCE_VERSION);
+    }
+
+    public function test_key_matches_the_pinned_golden_hash(): void
+    {
+        $cache = new TimetableCache(
+            new RecordingCacheFactory(new RecordingCacheRepository),
+            new DefaultTimetableMarker,
+            new RecordingLogger,
+            '1.0.0',
+        );
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+
+        // Pins every canonical input, including both calculation-version constants.
+        self::assertSame(
+            'alfalaq:f91a5d8f0137b0c53483b3bbb207cf7b414889883ec386366527ce21840a0d11',
+            $cache->key($this->coordinates(), 2025, 3, $parameters, null, $this->prefix()),
+        );
     }
 
     public function test_key_uses_sorted_parameters_regardless_of_override_order(): void
@@ -104,7 +122,7 @@ final class TimetableCacheTest extends TestCase
         $rows = $this->rows();
         $repository = new RecordingCacheRepository;
         $factory = new RecordingCacheFactory($repository);
-        $cache = new TimetableCache($factory, $this->app, new RecordingLogger, '1.0.0');
+        $cache = new TimetableCache($factory, new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
         $computes = 0;
         $compute = function () use (&$computes, $rows): array {
             $computes++;
@@ -129,7 +147,7 @@ final class TimetableCacheTest extends TestCase
     public function test_disabled_cache_never_touches_the_store(): void
     {
         $factory = new RecordingCacheFactory(new RecordingCacheRepository);
-        $cache = new TimetableCache($factory, $this->app, new RecordingLogger, '1.0.0');
+        $cache = new TimetableCache($factory, new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
         $rows = $this->rows();
 
         $result = $cache->remember('key', static fn (): array => $rows, false, null, null);
@@ -144,7 +162,7 @@ final class TimetableCacheTest extends TestCase
     {
         $repository = new RecordingCacheRepository;
         $repository->forever('key', ['not-a-schedule']);
-        $cache = new TimetableCache(new RecordingCacheFactory($repository), $this->app, new RecordingLogger, '1.0.0');
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
         $rows = $this->rows();
 
         $result = $cache->remember('key', static fn (): array => $rows, true, null, null);
@@ -160,7 +178,7 @@ final class TimetableCacheTest extends TestCase
         $repository = new RecordingCacheRepository;
         $repository->failReads = true;
         $logger = new RecordingLogger;
-        $cache = new TimetableCache(new RecordingCacheFactory($repository), $this->app, $logger, '1.0.0');
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, $logger, '1.0.0');
         $rows = $this->rows();
 
         $result = $cache->remember('key', static fn (): array => $rows, true, null, null);
@@ -178,7 +196,7 @@ final class TimetableCacheTest extends TestCase
         $repository = new RecordingCacheRepository;
         $repository->failWrites = true;
         $logger = new RecordingLogger;
-        $cache = new TimetableCache(new RecordingCacheFactory($repository), $this->app, $logger, '1.0.0');
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, $logger, '1.0.0');
         $rows = $this->rows();
 
         $result = $cache->remember('key', static fn (): array => $rows, true, null, null);
@@ -195,7 +213,7 @@ final class TimetableCacheTest extends TestCase
     {
         $repository = new RecordingCacheRepository;
         $factory = new RecordingCacheFactory($repository);
-        $cache = new TimetableCache($factory, $this->app, new RecordingLogger, '1.0.0');
+        $cache = new TimetableCache($factory, new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
         $rows = $this->rows();
 
         $result = $cache->remember('key', static fn (): array => $rows, true, 'redis', 60);
@@ -211,7 +229,7 @@ final class TimetableCacheTest extends TestCase
         $rows = $this->rows();
         $repository = new RecordingCacheRepository;
         $repository->forever('key', ['first' => $rows[0]]);
-        $cache = new TimetableCache(new RecordingCacheFactory($repository), $this->app, new RecordingLogger, '1.0.0');
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
 
         $result = $cache->remember('key', static fn (): array => $rows, true, null, null);
 
@@ -226,19 +244,34 @@ final class TimetableCacheTest extends TestCase
         self::assertSame(['a' => 3, 'b' => ['a' => 2, 'z' => 1]], $sorted);
     }
 
-    public function test_default_binding_is_detected(): void
+    public function test_default_binding_is_detected_by_identity(): void
     {
-        self::assertTrue($this->app->make(TimetableCache::class)->usesDefaultCalculator());
+        $cache = $this->app->make(TimetableCache::class);
+
+        self::assertTrue($cache->usesDefaultCalculator($this->app->make(TimetableService::class)));
+        self::assertFalse($cache->usesDefaultCalculator(TimetableService::default()));
+        self::assertTrue($cache->usesDefaultCalculator($this->app->make(TimetableService::class)));
     }
 
-    public function test_bound_and_instance_overrides_are_detected(): void
+    public function test_bound_instance_and_extended_overrides_are_detected(): void
     {
         $cache = $this->app->make(TimetableCache::class);
 
         $this->app->bind(TimetableService::class, static fn (): TimetableService => TimetableService::default());
-        self::assertFalse($cache->usesDefaultCalculator());
+        self::assertFalse($cache->usesDefaultCalculator($this->app->make(TimetableService::class)));
 
-        $this->app->instance(TimetableService::class, TimetableService::default());
-        self::assertFalse($cache->usesDefaultCalculator());
+        $custom = new TimetableService(PrayerTimesCalculator::default());
+        $this->app->instance(TimetableService::class, $custom);
+        self::assertFalse($cache->usesDefaultCalculator($custom));
+
+        $this->app->bind(
+            TimetableService::class,
+            static fn (): TimetableService => TimetableService::default(),
+        );
+        $this->app->extend(
+            TimetableService::class,
+            static fn (TimetableService $service): TimetableService => new TimetableService(PrayerTimesCalculator::default()),
+        );
+        self::assertFalse($cache->usesDefaultCalculator($this->app->make(TimetableService::class)));
     }
 }

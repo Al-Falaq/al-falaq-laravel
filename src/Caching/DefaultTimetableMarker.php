@@ -4,8 +4,26 @@ declare(strict_types=1);
 
 namespace AlFalaq\Laravel\Caching;
 
-/** Set by the package's default TimetableService binding so overrides are detectable. */
+/** Registry of every TimetableService instance created by the package's default binding. */
 final class DefaultTimetableMarker
 {
-    public bool $used = false;
+    /** @var \WeakMap<object, true> */
+    private \WeakMap $services;
+
+    public function __construct()
+    {
+        $this->services = new \WeakMap;
+    }
+
+    /** Remember one default-binding instance without retaining it. */
+    public function remember(object $service): void
+    {
+        $this->services[$service] = true;
+    }
+
+    /** Whether this exact instance came from the package's default binding. */
+    public function knows(object $service): bool
+    {
+        return isset($this->services[$service]);
+    }
 }

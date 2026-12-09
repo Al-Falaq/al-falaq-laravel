@@ -59,6 +59,8 @@ final class AlFalaqServiceProvider extends ServiceProvider
             ),
         );
         $this->app->singleton(Clock::class, LaravelClock::class);
+        $defaultMarker = new DefaultTimetableMarker;
+        $this->app->instance(TimetableCache::DEFAULT_BINDING_KEY, $defaultMarker);
         $this->app->singleton(CalculationParametersFactory::class);
         $this->app->singleton(CoordinatesFactory::class);
         $this->app->singleton(CalendarRegistry::class);
@@ -71,7 +73,7 @@ final class AlFalaqServiceProvider extends ServiceProvider
             TimetableCache::class,
             fn (Container $app): TimetableCache => new TimetableCache(
                 $app->make(CacheFactory::class),
-                $app,
+                $defaultMarker,
                 $app->make(LoggerInterface::class),
                 InstalledVersions::getPrettyVersion('al-falaq/laravel') ?? 'unknown',
             ),
@@ -107,16 +109,15 @@ final class AlFalaqServiceProvider extends ServiceProvider
             ),
         );
         // No injected calculator: core TimetableService::monthly() derives its
-        // strategies from the per-call CalculationParameters (D08). The marker
-        // lets the cache detect application overrides of this binding (§15.4).
-        $marker = new DefaultTimetableMarker;
-        $this->app->instance(TimetableCache::DEFAULT_BINDING_KEY, $marker);
+        // strategies from the per-call CalculationParameters (D08). Every instance
+        // this binding creates is registered so the cache can recognise it (§15.4).
         $this->app->bind(
             TimetableService::class,
-            static function (Container $app) use ($marker): TimetableService {
-                $marker->used = true;
+            static function (Container $app) use ($defaultMarker): TimetableService {
+                $service = TimetableService::default();
+                $defaultMarker->remember($service);
 
-                return TimetableService::default();
+                return $service;
             },
         );
     }

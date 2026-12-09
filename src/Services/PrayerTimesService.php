@@ -21,7 +21,7 @@ use AlFalaq\Laravel\Contracts\Clock;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Factories\CoordinatesFactory;
 
-/** Resolves single-day prayer schedules from configured or caller inputs. */
+/** Resolves single-day schedules, monthly timetables, next prayer and Sunnah markers. */
 final readonly class PrayerTimesService
 {
     public function __construct(
@@ -95,7 +95,7 @@ final readonly class PrayerTimesService
         $resolved = $this->parameters($parameters);
         $settings = $this->configuration->cache();
         $key = $this->cache->key($observer, $year, $month, $resolved, $cacheDiscriminator, $settings['prefix']);
-        $bypass = ! $this->cache->usesDefaultCalculator() && $cacheDiscriminator === null;
+        $bypass = ! $this->cache->usesDefaultCalculator($this->timetable) && $cacheDiscriminator === null;
 
         return $this->cache->remember(
             $key,

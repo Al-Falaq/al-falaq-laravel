@@ -138,9 +138,11 @@ The package's own PHP floor is `^8.2` because that is the core library's floor a
 {
   "require": {
     "php": "^8.2",
+    "composer-runtime-api": "^2.0",
     "al-falaq/al-falaq": "^0.5.0 || ^0.6.0",
     "illuminate/contracts": "^12.0 || ^13.0",
-    "illuminate/support": "^12.0 || ^13.0"
+    "illuminate/support": "^12.0 || ^13.0",
+    "psr/log": "^1.1 || ^2.0 || ^3.0"
   },
   "require-dev": {
     "laravel/framework": "^12.0 || ^13.0",
@@ -162,7 +164,7 @@ The package's own PHP floor is `^8.2` because that is the core library's floor a
 }
 ```
 
-Final constraints are verified during implementation with `composer validate --strict` and a two-leg CI matrix. If a needed Illuminate helper turns out to live in `illuminate/foundation`, it is declared there explicitly — never smuggled in by relying on the host application.
+Final constraints are verified during implementation with `composer validate --strict` and a two-leg CI matrix. If a needed Illuminate helper turns out to live in `illuminate/foundation`, it is declared there explicitly — never smuggled in by relying on the host application. `composer-runtime-api` provides `Composer\InstalledVersions` for the timetable-cache package-version key component, and `psr/log` types the logger used when a cache store fails.
 
 ### 4.3 Core version discipline
 
@@ -553,7 +555,7 @@ Each facade implements `protected static function getFacadeAccessor(): string` r
 | `string` date or instant | Parsed with an explicit zone from config or the `$zone` argument; PHP's default timezone is never consulted. |
 | `?DateTimeZone $zone` | Used to parse string inputs and resolve "today" at the edge; never passed into a core calculation. |
 | `?string $model` (`qibla*`) | `spherical` (config default) or `wgs84`; selects the core calculator at the edge. |
-| `?string $cacheDiscriminator` (`timetable*`) | Required by §15.4 when an application overrides the derived calculator binding. |
+| `?string $cacheDiscriminator` (`timetable*`) | Joined to the cache key; without it, caching is bypassed when an application overrides the `TimetableService` binding (§15.4). |
 | `bool $sunset` (`hijri*`) | Maps to core `changeAtSunset: true`; explicit coordinates and parameters are required (§12). |
 | `?OffsetStore $offsets` (`hijri*`) | Verbatim when supplied; otherwise an application-bound `OffsetStore` is used if present. Config never supplies one implicitly. |
 | `CalculationParameters` | Used verbatim; no factory re-derivation. |
@@ -693,7 +695,7 @@ Multi-dimensional arrays are recursively sorted by key before hashing; the final
 
 ### 15.4 Custom calculators
 
-The core guide states that a cache key derived from parameters is valid only for calculators built with `defaultFor($params)`; `default()` and injected calculators can differ. This package always derives its own calculator from parameters. If an application overrides the `TimetableService` binding (by `bind()` or `instance()`), it must supply a `cache_discriminator`; otherwise the cache is bypassed for that call. The provider registers a package-owned marker that its default binding sets when resolved, so overrides are detected through the container contract without inspecting private bindings. This is a documented contract, not a silent fallback.
+The core guide states that a cache key derived from parameters is valid only for calculators built with `defaultFor($params)`; `default()` and injected calculators can differ. This package always derives its own calculator from parameters. If an application overrides the `TimetableService` binding — by `bind()`, `instance()`, `extend()` or a contextual binding — it must supply a `cache_discriminator`; otherwise the cache is bypassed for that call. The provider registers every instance its default binding creates in a WeakMap-backed marker and the cache checks the injected instance's identity against that registry, so every override form stays visible without inspecting private bindings. This is a documented contract, not a silent fallback.
 
 ### 15.5 Failure behaviour
 
@@ -713,7 +715,7 @@ Cache failures (store unavailable, serialization error) are logged through Larav
 ## 17. Error handling
 
 1. Core exceptions (`ValidationException`, `ConfigurationException`, `AstronomicalException`, Hijri range exceptions) propagate **unchanged** from facades and services.
-2. The bridge adds its own `ValidationException` only for adapter-side input errors: an unknown calendar key, a malformed `[lat, lon]` pair, an invalid config enum value, an invalid `string` date or instant (including relative expressions), or a missing `cache_discriminator` when a custom calculator is bound.
+2. The bridge adds its own `ValidationException` only for adapter-side input errors: an unknown calendar key, a malformed `[lat, lon]` pair, an invalid config enum value, or an invalid `string` date or instant (including relative expressions). A missing `cache_discriminator` is never an error; it bypasses caching (§15.4).
 3. No catch-and-guess: undefined Maghrib, an out-of-range Hijri year, or `NONE` without explicit parameters is never replaced with a neighbouring day, a default authority, or a default method.
 4. HTTP translation (`catch` → JSON 422) belongs in the application's exception handler or a documented controller example, not in the package.
 5. Exception messages name the offending key or input so logs stay actionable, mirroring core conventions.
