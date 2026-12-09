@@ -4,13 +4,13 @@
 >
 > This repository is still under active development. The implementation, API, and documentation are incomplete and may change without notice. If you have found this repo, please do not expect it to be usable yet, and do not rely on it in production.
 
-A Laravel package that wraps the [al-falaq](https://github.com/al-falaq/al-falaq) Islamic astronomy library, providing typed configuration, factories, an edge clock, container bindings, and facades for the core services. M1 ships the prayer-times and Qibla front doors; M3 adds moon-sighting geometry, criterion verdicts and Hijri conversion. Monthly timetables, caching, next-prayer and Sunnah helpers remain M2.
+A Laravel package that wraps the [al-falaq](https://github.com/al-falaq/al-falaq) Islamic astronomy library, providing typed configuration, factories, an edge clock, container bindings, and facades for the core services. M1 ships the prayer-times and Qibla front doors; M3 adds moon-sighting geometry, criterion verdicts and Hijri conversion; M2 adds monthly timetables with opt-in caching, next-prayer and Sunnah helpers. Release documentation and the v0.1.0 tag (M4) are pending.
 
-It is a **thin adapter**: all astronomy is performed by al-falaq itself. This package only supplies Laravel-native configuration, dependency-injection bindings and clock handling at the application edge; opt-in caching is planned with M2. No framework types, clock reads, or I/O are added to the core library.
+It is a **thin adapter**: all astronomy is performed by al-falaq itself. This package only supplies Laravel-native configuration, dependency-injection bindings, clock handling at the application edge, and opt-in monthly-timetable caching. No framework types, clock reads, or I/O are added to the core library.
 
 ## Implementation status
 
-M0 (foundation) shipped: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. M1 ships single-day prayer times, Qibla, the aggregate `AlFalaqService` contract, and the `AlFalaq` / `PrayerTimes` / `Qibla` facades. M3 ships the calendar registry, `MoonService`, `HijriService`, the `Crescent` / `Hijri` facades, and seven additional aggregate methods (see `DESIGN.md` §22). Monthly timetables, caching, next-prayer and Sunnah helpers remain M2 and are not yet available. This package is not yet production-ready; do not depend on it until `v0.1.0` is tagged.
+M0 (foundation) shipped: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. M1 ships single-day prayer times, Qibla, the aggregate `AlFalaqService` contract, and the `AlFalaq` / `PrayerTimes` / `Qibla` facades. M3 ships the calendar registry, `MoonService`, `HijriService`, the `Crescent` / `Hijri` facades, and seven additional aggregate methods. M2 ships monthly timetables, the opt-in version-aware `TimetableCache`, next-prayer resolution and Sunnah markers, bringing the aggregate contract to all 16 methods (see `DESIGN.md` §22). Only M4 release work remains. This package is not yet production-ready; do not depend on it until `v0.1.0` is tagged.
 
 ## Why this package exists
 
@@ -22,7 +22,7 @@ This package does that wiring once, idiomatically, and keeps the core's rules in
 - **Container-friendly** — typed services, singletons only where they are safe, per-call calculators where parameters vary.
 - **Facades with a purpose** — `AlFalaq`, `PrayerTimes`, `Qibla`, `Crescent` and `Hijri` are available now as thin front doors to the same services. They are not a parallel implementation. To mock one, swap a partial of its final service: `PrayerTimes::swap(Mockery::mock(app(PrayerTimesService::class))->makePartial())`.
 - **Framework-accurate time** — Carbon is converted to core value objects at the edge; the core never sees Carbon or PHP's default timezone.
-- **Deterministic caching (M2)** — planned optional monthly-timetable caching keyed by the complete inputs *and* the calculation versions, so an algorithm change can never serve a stale row.
+- **Deterministic caching** — optional monthly-timetable caching keyed by the complete inputs *and* the calculation versions, so an algorithm change can never serve a stale row.
 - **Your results stay core results** — every public method returns the original al-falaq value objects and envelopes; provenance is opt-in through explicit `*WithMetadata()` siblings.
 
 See [DESIGN.md](DESIGN.md) for the founding design, boundaries, API surface, compatibility policy, and acceptance criteria.
@@ -118,6 +118,33 @@ $sunsetHijri = AlFalaq::hijri(
 
 Provenance for these operations is opt-in through `crescentGeometryWithMetadata()`, `crescentEvaluationWithMetadata()` and `hijriWithMetadata()`. With `sunset: true`, omitting coordinates or parameters propagates the core `ConfigurationException` — the package never substitutes config defaults for an explicit sunset frame.
 
+### Timetables, next prayer and Sunnah
+
+```php
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
+use AlFalaq\Laravel\Facades\AlFalaq;
+use AlFalaq\Laravel\Facades\PrayerTimes;
+
+// Monthly schedules; caching is opt-in via config('alfalaq.cache.enabled').
+$month = PrayerTimes::timetable(
+    2025,
+    3,
+    coordinates: [3.1390, 101.6869],
+    parameters: ['method' => 'jakim'],
+    cacheDiscriminator: 'my-mosque',
+);
+
+// Per-day provenance is opt-in and is never cached.
+$withMetadata = AlFalaq::timetableWithMetadata(2025, 3);
+
+$today = PrayerTimes::prayerTimes(date: CivilDate::fromYmd(2025, 3, 1));
+$tomorrow = PrayerTimes::prayerTimes(date: CivilDate::fromYmd(2025, 3, 2));
+$next = AlFalaq::nextPrayer($today, $tomorrow, now('UTC'));
+$sunnah = PrayerTimes::sunnah(date: CivilDate::fromYmd(2025, 3, 1));
+```
+
+`nextPrayer()` resolves "now" through the edge clock only when the third argument is omitted; pass an explicit instant for deterministic tests. A caller-supplied `cacheDiscriminator` joins the version-complete cache key; if an application replaces the default `TimetableService` binding, caching is bypassed unless a discriminator is supplied.
+
 ### The clock seam
 
 "Today" is resolved at the application edge, never in the provider, a constructor, or a factory:
@@ -128,7 +155,7 @@ use AlFalaq\Laravel\Contracts\Clock;
 $nowUtc = app(Clock::class)->nowUtc();
 ```
 
-Monthly timetables, caching, next-prayer and Sunnah helpers are still pending M2 (see `DESIGN.md` §22); the `Crescent` and `Hijri` facades and their services are available now. Crescent methods read the clock only when you omit the date; Hijri conversion always takes an explicit instant and never reads it.
+Crescent methods read the clock only when you omit the date; Hijri conversion always takes an explicit instant and never reads it. `nextPrayer()` is the only M2 operation that reads the clock, again only when `$now` is omitted. Timetable caching is off by default and is never applied to metadata envelopes. See `DESIGN.md` §22 for the remaining M4 release work.
 
 ## Configuration
 
@@ -163,7 +190,7 @@ Every value is a plain scalar or array, so `php artisan config:cache` is safe. T
 
 ## Testing and quality
 
-The package is tested with Orchestra Testbench against the supported Laravel versions. M0 tests cover config validation and caching, factory overrides and config wiring, container bindings (including transient parameter-derived calculators), the clock seam, auto-discovery, and architecture governance rules. M1 adds a parity suite asserting that every wrapper output is identical to a direct core call, facade-resolution and facade-mocking checks, and edge-date and per-call-parameter coverage. M3 extends parity to calendars, crescent geometry/verdicts/envelopes and Hijri conversion, and adds calendar-key, instant-normalisation, sunset-frame and core-exception propagation tests. These are enforced gates, not examples.
+The package is tested with Orchestra Testbench against the supported Laravel versions. M0 tests cover config validation and caching, factory overrides and config wiring, container bindings (including transient parameter-derived calculators), the clock seam, auto-discovery, and architecture governance rules. M1 adds a parity suite asserting that every wrapper output is identical to a direct core call, facade-resolution and facade-mocking checks, and edge-date and per-call-parameter coverage. M3 extends parity to calendars, crescent geometry/verdicts/envelopes and Hijri conversion, and adds calendar-key, instant-normalisation, sunset-frame and core-exception propagation tests. M2 extends parity to timetables, per-day envelopes, next prayer and Sunnah markers, and adds cache-key stability/invalidation, custom-calculator bypass, cache-failure degradation and fake-clock determinism tests. These are enforced gates, not examples.
 
 Quality gates are enforced locally and in GitHub Actions (`.github/workflows/ci.yml`):
 
