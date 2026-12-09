@@ -190,6 +190,7 @@ Laravel application
   │        ├── CoordinatesFactory → core Coordinates
   │        ├── AlFalaqService (aggregate interface) → AlFalaqManager
   │        ├── PrayerTimesService / QiblaService / MoonService / HijriService
+  │        ├── CalendarRegistry (calendar key → core HijriCalendar)
   │        └── TimetableCache (opt-in, version-aware)
   │
   ▼
@@ -346,6 +347,7 @@ return [
 | `AlFalaq\Laravel\Services\CivilDateResolver` | singleton | same | Edge date normalisation; reads Clock only for the omitted date |
 | `AlFalaq\Laravel\Services\PrayerTimesService` | singleton | same | Holds no calculator state |
 | `AlFalaq\Laravel\Services\QiblaService` | singleton | same | Delegates to injected calculator |
+| `AlFalaq\Laravel\Services\CalendarRegistry` | singleton | same | Stateless §8.3 calendar key registry |
 | `AlFalaq\Laravel\Services\MoonService` | singleton | same | Delegates to injected calculator |
 | `AlFalaq\Laravel\Services\HijriService` | singleton | same | Delegates to injected converter |
 | `AlFalaq\Laravel\Caching\TimetableCache` | singleton | same | Reads Laravel cache contract |
@@ -524,6 +526,7 @@ This is the complete stable-API signature baseline: every parameter is named and
 |---|---|---|
 | `Services\PrayerTimesService` | single-day schedule, display conversion, monthly timetable, next prayer, Sunnah markers | `PrayerTimesCalculator`, `TimetableService`, `NextPrayerResolver`, `SunnahCalculator` |
 | `Services\QiblaService` | direction + distance, model selection | `QiblaCalculator::default()` / `::wgs84()` |
+| `Services\CalendarRegistry` | §8.3 key → Hijri calendar strategy | `TabularCalendar`, `UmmAlQuraCalendar`, `MabimsCalendar` |
 | `Services\MoonService` | sunset geometry and criterion verdicts | `CrescentCalculator` |
 | `Services\HijriService` | instant → Hijri date, calendar resolution, optional `OffsetStore` | `GregorianToHijriConverter` |
 
@@ -552,7 +555,7 @@ Each facade implements `protected static function getFacadeAccessor(): string` r
 | `?string $model` (`qibla*`) | `spherical` (config default) or `wgs84`; selects the core calculator at the edge. |
 | `?string $cacheDiscriminator` (`timetable*`) | Required by §15.4 when an application overrides the derived calculator binding. |
 | `bool $sunset` (`hijri*`) | Maps to core `changeAtSunset: true`; explicit coordinates and parameters are required (§12). |
-| `?OffsetStore $offsets` (`hijri*`) | Passed verbatim to core; config never supplies one implicitly. |
+| `?OffsetStore $offsets` (`hijri*`) | Verbatim when supplied; otherwise an application-bound `OffsetStore` is used if present. Config never supplies one implicitly. |
 | `CalculationParameters` | Used verbatim; no factory re-derivation. |
 | `array` parameters | Applied by `CalculationParametersFactory` on top of the configured preset. |
 | `string\|HijriCalendar` calendar | Resolved via §8.3; unknown keys throw. |
@@ -601,6 +604,8 @@ The signatures in §11.1 are concrete from the milestone that introduces them; n
 | M1 | `prayerTimes()`, `prayerTimesWithMetadata()`, `qibla()`, `qiblaWithMetadata()`, `parameters()` |
 | M2 | `timetable()`, `timetableWithMetadata()`, `nextPrayer()`, `sunnah()` (including the cache controls in the timetable signatures) |
 | M3 | `calendar()`, `crescentGeometry()`, `crescentVerdicts()`, `hijri()` and their `*WithMetadata()` siblings |
+
+M3 shipped before M2. The contract therefore currently declares the five M1 methods plus `calendar()`, `crescentGeometry()`, `crescentVerdicts()`, `hijri()`, `crescentGeometryWithMetadata()`, `crescentEvaluationWithMetadata()` and `hijriWithMetadata()`. The M2 row stays pending; its methods are added only when M2 is implemented. No §11.1 signature changed.
 
 A signature may change only in these cases:
 
@@ -708,7 +713,7 @@ Cache failures (store unavailable, serialization error) are logged through Larav
 ## 17. Error handling
 
 1. Core exceptions (`ValidationException`, `ConfigurationException`, `AstronomicalException`, Hijri range exceptions) propagate **unchanged** from facades and services.
-2. The bridge adds its own `ValidationException` only for adapter-side input errors: an unknown calendar key, a malformed `[lat, lon]` pair, an invalid config enum value, or a missing `cache_discriminator` when a custom calculator is bound.
+2. The bridge adds its own `ValidationException` only for adapter-side input errors: an unknown calendar key, a malformed `[lat, lon]` pair, an invalid config enum value, an invalid `string` date or instant (including relative expressions), or a missing `cache_discriminator` when a custom calculator is bound.
 3. No catch-and-guess: undefined Maghrib, an out-of-range Hijri year, or `NONE` without explicit parameters is never replaced with a neighbouring day, a default authority, or a default method.
 4. HTTP translation (`catch` → JSON 422) belongs in the application's exception handler or a documented controller example, not in the package.
 5. Exception messages name the offending key or input so logs stay actionable, mirroring core conventions.
@@ -804,11 +809,11 @@ Detailed algorithm and provenance documentation stays in the core repository; th
 |---|---|---|
 | **M0 — Foundation** | Provider, config, config reader, factories, clock seam, service container bindings, discovery smoke test | Discovery + config-cache + boundary tests green |
 | **M1 — Prayer & Qibla** | `PrayerTimesService`, `QiblaService`, `AlFalaqManager`, `AlFalaq` / `PrayerTimes` / `Qibla` facades, parity tests | Parity + facade mocking green |
-| **M2 — Time & caching** | Next prayer, Sunnah, monthly timetable, version-aware cache, `TimetableCache` tests | Clock + cache invalidation tests green |
-| **M3 — Moon & Hijri** | `MoonService`, `HijriService`, calendar registry, remaining facades, metadata siblings | Full parity suite + core exception propagation tests green |
+| **M2 — Time & caching** | Next prayer, Sunnah, monthly timetable, version-aware cache, `TimetableCache` tests | Clock + cache invalidation tests green — **deferred**; no M2 method is in the contract yet |
+| **M3 — Moon & Hijri** | `MoonService`, `HijriService`, calendar registry, remaining facades, metadata siblings | Full parity suite + core exception propagation tests green — **shipped** on `feat/m3-moon-hijri` |
 | **M4 — Release** | API docs, examples, changelog, CI matrix, maintainer sign-off (al-falaq core team), v0.1.0 tag | `composer validate --strict`, Pint, PHPStan, full matrix |
 
-Milestones are additive; none changes a core file.
+Milestones are additive; none changes a core file. M3 was implemented ahead of M2: the staged contract currently contains the M1 + M3 methods (§11.6), and M2 will add its four methods when it is implemented.
 
 ---
 

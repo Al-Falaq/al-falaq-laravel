@@ -6,6 +6,8 @@ namespace AlFalaq\Laravel\Tests;
 
 use AlFalaq\Laravel\AlFalaqServiceProvider;
 use AlFalaq\Laravel\Facades\AlFalaq;
+use AlFalaq\Laravel\Facades\Crescent;
+use AlFalaq\Laravel\Facades\Hijri;
 use AlFalaq\Laravel\Facades\PrayerTimes;
 use AlFalaq\Laravel\Facades\Qibla;
 use Illuminate\Foundation\Application;
@@ -26,7 +28,7 @@ abstract class TestCase extends Orchestra
     }
 
     /**
-     * M1 registers the three facades whose services now exist.
+     * M3 registers all five facades whose services now exist.
      *
      * @param  Application  $app
      * @return array<string, class-string>
@@ -37,6 +39,8 @@ abstract class TestCase extends Orchestra
             'AlFalaq' => AlFalaq::class,
             'PrayerTimes' => PrayerTimes::class,
             'Qibla' => Qibla::class,
+            'Crescent' => Crescent::class,
+            'Hijri' => Hijri::class,
         ];
     }
 }

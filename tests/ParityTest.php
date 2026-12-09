@@ -4,12 +4,21 @@ declare(strict_types=1);
 
 namespace AlFalaq\Laravel\Tests;
 
+use AlFalaq\AlFalaq\Hijri\Enums\MabimsCountry;
+use AlFalaq\AlFalaq\Hijri\Services\GregorianToHijriConverter;
+use AlFalaq\AlFalaq\Hijri\Strategies\MabimsCalendar;
+use AlFalaq\AlFalaq\Hijri\Strategies\TabularCalendar;
+use AlFalaq\AlFalaq\Hijri\Strategies\UmmAlQuraCalendar;
+use AlFalaq\AlFalaq\Moon\Services\CrescentCalculator;
+use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentVerdict;
 use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
 use AlFalaq\AlFalaq\Qibla\Services\QiblaCalculator;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Contracts\AlFalaqService;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
+use AlFalaq\Laravel\Services\HijriService;
+use AlFalaq\Laravel\Services\MoonService;
 use AlFalaq\Laravel\Services\PrayerTimesService;
 use AlFalaq\Laravel\Services\QiblaService;
 
@@ -107,6 +116,137 @@ final class ParityTest extends TestCase
         self::assertSame(
             $expected,
             $this->app->make(AlFalaqService::class)->qiblaWithMetadata($coordinates, 'wgs84')->toArray(),
+        );
+    }
+
+    public function test_calendar_keys_match_direct_core_calendars(): void
+    {
+        $manager = $this->app->make(AlFalaqService::class);
+
+        self::assertInstanceOf(TabularCalendar::class, $manager->calendar('tabular'));
+        self::assertSame('tabular', $manager->calendar('tabular')->name());
+        self::assertInstanceOf(UmmAlQuraCalendar::class, $manager->calendar('uqu'));
+        self::assertSame('uqu', $manager->calendar('uqu')->name());
+
+        $mabims = $manager->calendar('mabims:MY');
+        self::assertInstanceOf(MabimsCalendar::class, $mabims);
+        self::assertSame('mabims', $mabims->name());
+        self::assertSame(MabimsCountry::MY, $mabims->country());
+        $indonesia = $manager->calendar('mabims:id');
+        self::assertInstanceOf(MabimsCalendar::class, $indonesia);
+        self::assertSame((new MabimsCalendar(MabimsCountry::ID))->name(), $indonesia->name());
+        self::assertSame(MabimsCountry::ID, $indonesia->country());
+    }
+
+    public function test_crescent_geometry_matches_a_direct_core_call(): void
+    {
+        $this->app['config']->set('alfalaq.coordinates', [48.8566, 2.3522]);
+
+        $coordinates = $this->coordinates();
+        $date = $this->date();
+        $expected = CrescentCalculator::default()->atSunset($coordinates, $date)->toArray();
+
+        self::assertSame(
+            $expected,
+            $this->app->make(MoonService::class)->crescentGeometry($coordinates, $date)->toArray(),
+        );
+        self::assertSame(
+            $expected,
+            $this->app->make(AlFalaqService::class)->crescentGeometry($coordinates, $date)->toArray(),
+        );
+    }
+
+    public function test_crescent_verdicts_match_a_direct_core_call(): void
+    {
+        $coordinates = $this->coordinates();
+        $date = $this->date();
+        $expected = array_map(
+            static fn (CrescentVerdict $verdict): array => $verdict->toArray(),
+            CrescentCalculator::default()->evaluate($coordinates, $date),
+        );
+        $actual = array_map(
+            static fn (CrescentVerdict $verdict): array => $verdict->toArray(),
+            $this->app->make(AlFalaqService::class)->crescentVerdicts($coordinates, $date),
+        );
+
+        self::assertSame($expected, $actual);
+        self::assertSame(['yallop', 'odeh', 'mabims1992', 'neomabims2021'], array_keys($actual));
+        self::assertSame('yallop', $actual['yallop']['criterion']);
+        self::assertSame('A', $actual['yallop']['zone']);
+    }
+
+    public function test_crescent_metadata_matches_direct_core_calls(): void
+    {
+        $coordinates = $this->coordinates();
+        $date = $this->date();
+        $calculator = CrescentCalculator::default();
+        $moon = $this->app->make(MoonService::class);
+        $manager = $this->app->make(AlFalaqService::class);
+
+        self::assertSame(
+            $calculator->atSunsetWithMetadata($coordinates, $date)->toArray(),
+            $moon->crescentGeometryWithMetadata($coordinates, $date)->toArray(),
+        );
+        self::assertSame(
+            $calculator->atSunsetWithMetadata($coordinates, $date)->toArray(),
+            $manager->crescentGeometryWithMetadata($coordinates, $date)->toArray(),
+        );
+        self::assertSame(
+            $calculator->evaluateWithMetadata($coordinates, $date)->toArray(),
+            $moon->crescentEvaluationWithMetadata($coordinates, $date)->toArray(),
+        );
+        self::assertSame(
+            $calculator->evaluateWithMetadata($coordinates, $date)->toArray(),
+            $manager->crescentEvaluationWithMetadata($coordinates, $date)->toArray(),
+        );
+    }
+
+    public function test_hijri_matches_a_direct_core_call(): void
+    {
+        $instant = new \DateTimeImmutable('2025-03-01 12:00:00', new \DateTimeZone('Asia/Kuala_Lumpur'));
+        $calendar = new UmmAlQuraCalendar;
+        $converter = GregorianToHijriConverter::default();
+        $hijri = $this->app->make(HijriService::class);
+        $manager = $this->app->make(AlFalaqService::class);
+
+        self::assertSame(
+            $converter->convert($instant, $calendar)->toArray(),
+            $hijri->hijri($instant, 'uqu')->toArray(),
+        );
+        self::assertSame(
+            $converter->convert($instant, $calendar)->toArray(),
+            $manager->hijri($instant, 'uqu')->toArray(),
+        );
+        self::assertSame(
+            $converter->convertWithMetadata($instant, $calendar)->toArray(),
+            $hijri->hijriWithMetadata($instant, 'uqu')->toArray(),
+        );
+        self::assertSame(
+            $converter->convertWithMetadata($instant, $calendar)->toArray(),
+            $manager->hijriWithMetadata($instant, 'uqu')->toArray(),
+        );
+    }
+
+    public function test_hijri_sunset_frame_matches_a_direct_core_call(): void
+    {
+        $instant = new \DateTimeImmutable('2025-03-01 20:30:00', new \DateTimeZone('Asia/Kuala_Lumpur'));
+        $coordinates = $this->coordinates();
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from(['method' => 'jakim']);
+        $expected = GregorianToHijriConverter::default()
+            ->convert($instant, new UmmAlQuraCalendar, $coordinates, $parameters, true)
+            ->toArray();
+
+        self::assertSame(
+            $expected,
+            $this->app->make(HijriService::class)
+                ->hijri($instant, 'uqu', $coordinates, ['method' => 'jakim'], true)
+                ->toArray(),
+        );
+        self::assertSame(
+            $expected,
+            $this->app->make(AlFalaqService::class)
+                ->hijri($instant, 'uqu', $coordinates, ['method' => 'jakim'], true)
+                ->toArray(),
         );
     }
 }

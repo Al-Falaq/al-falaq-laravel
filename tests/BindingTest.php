@@ -21,7 +21,10 @@ use AlFalaq\Laravel\Contracts\Clock;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Factories\CoordinatesFactory;
 use AlFalaq\Laravel\Services\AlFalaqManager;
+use AlFalaq\Laravel\Services\CalendarRegistry;
 use AlFalaq\Laravel\Services\CivilDateResolver;
+use AlFalaq\Laravel\Services\HijriService;
+use AlFalaq\Laravel\Services\MoonService;
 use AlFalaq\Laravel\Services\PrayerTimesService;
 use AlFalaq\Laravel\Services\QiblaService;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -38,9 +41,12 @@ final class BindingTest extends TestCase
             'clock' => [Clock::class],
             'parameter factory' => [CalculationParametersFactory::class],
             'coordinate factory' => [CoordinatesFactory::class],
+            'calendar registry' => [CalendarRegistry::class],
             'date resolver' => [CivilDateResolver::class],
             'prayer-times service' => [PrayerTimesService::class],
             'qibla service' => [QiblaService::class],
+            'moon service' => [MoonService::class],
+            'hijri service' => [HijriService::class],
             'aggregate contract' => [AlFalaqService::class],
             'next prayer' => [NextPrayerResolver::class],
             'qibla' => [QiblaCalculator::class],
@@ -66,6 +72,8 @@ final class BindingTest extends TestCase
         self::assertInstanceOf(AlFalaqConfiguration::class, $this->app->make(ConfigurationContract::class));
         self::assertInstanceOf(LaravelClock::class, $this->app->make(Clock::class));
         self::assertInstanceOf(AlFalaqManager::class, $this->app->make(AlFalaqService::class));
+        self::assertInstanceOf(MoonService::class, $this->app->make(MoonService::class));
+        self::assertInstanceOf(HijriService::class, $this->app->make(HijriService::class));
     }
 
     public function test_prayer_calculator_and_timetable_are_transient(): void

@@ -6,6 +6,8 @@ namespace AlFalaq\Laravel\Tests;
 
 use AlFalaq\Laravel\AlFalaqServiceProvider;
 use AlFalaq\Laravel\Facades\AlFalaq;
+use AlFalaq\Laravel\Facades\Crescent;
+use AlFalaq\Laravel\Facades\Hijri;
 use AlFalaq\Laravel\Facades\PrayerTimes;
 use AlFalaq\Laravel\Facades\Qibla;
 
@@ -16,7 +18,7 @@ final class DiscoveryTest extends TestCase
         self::assertNotNull($this->app->getProvider(AlFalaqServiceProvider::class));
     }
 
-    public function test_discovery_manifest_declares_provider_and_m1_aliases(): void
+    public function test_discovery_manifest_declares_provider_and_all_aliases(): void
     {
         $path = dirname(__DIR__).'/composer.json';
 
@@ -29,13 +31,11 @@ final class DiscoveryTest extends TestCase
         );
         self::assertSame([
             'AlFalaq' => AlFalaq::class,
+            'Crescent' => Crescent::class,
+            'Hijri' => Hijri::class,
             'PrayerTimes' => PrayerTimes::class,
             'Qibla' => Qibla::class,
         ], $manifest['extra']['laravel']['aliases']);
-
-        // Crescent and Hijri arrive with their services in M3.
-        self::assertArrayNotHasKey('Crescent', $manifest['extra']['laravel']['aliases']);
-        self::assertArrayNotHasKey('Hijri', $manifest['extra']['laravel']['aliases']);
     }
 
     public function test_config_is_merged_at_registration(): void
