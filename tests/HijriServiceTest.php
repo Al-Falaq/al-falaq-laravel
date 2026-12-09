@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlFalaq\Laravel\Tests;
 
+use AlFalaq\AlFalaq\Hijri\Contracts\OffsetStore;
 use AlFalaq\AlFalaq\Hijri\Services\GregorianToHijriConverter;
 use AlFalaq\AlFalaq\Hijri\Strategies\TabularCalendar;
 use AlFalaq\AlFalaq\Hijri\Strategies\UmmAlQuraCalendar;
@@ -13,6 +14,7 @@ use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Services\HijriService;
 use AlFalaq\Laravel\Tests\Doubles\FixedOffsetStore;
+use AlFalaq\Laravel\Tests\Doubles\RecordingCarbonImmutable;
 use AlFalaq\Laravel\Tests\Doubles\RecordingDateTime;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -131,7 +133,29 @@ final class HijriServiceTest extends TestCase
         $actual = $this->app->make(HijriService::class)->hijri($instant, 'uqu');
 
         self::assertSame($expected->toArray(), $actual->toArray());
-        self::assertGreaterThan(0, $instant->formatCalls, 'Core must receive the original instant, not a copy.');
+        // CivilDate::fromDateTime() asks the instant for three fields; a copy
+        // passed to core would leave the original's override untouched.
+        self::assertGreaterThanOrEqual(3, $instant->formatCalls, 'Core must receive the original instant, not a copy.');
+    }
+
+    public function test_carbon_immutable_is_normalised_before_reaching_core(): void
+    {
+        $native = new \DateTimeImmutable('2025-03-01 12:00:00', new \DateTimeZone('Asia/Kuala_Lumpur'));
+        $carbon = new RecordingCarbonImmutable('2025-03-01 12:00:00', new \DateTimeZone('Asia/Kuala_Lumpur'));
+        $service = $this->app->make(HijriService::class);
+
+        self::assertSame($service->hijri($native)->toArray(), $service->hijri($carbon)->toArray());
+        self::assertSame(0, $carbon->formatCalls, 'CarbonImmutable must not reach the core converter.');
+    }
+
+    public function test_valid_late_time_is_accepted(): void
+    {
+        $service = $this->app->make(HijriService::class);
+
+        self::assertSame(
+            $service->hijri(new \DateTimeImmutable('2025-03-01 23:59:59', new \DateTimeZone('UTC')))->toArray(),
+            $service->hijri('2025-03-01 23:59:59', zone: new \DateTimeZone('UTC'))->toArray(),
+        );
     }
 
     /**
@@ -148,6 +172,8 @@ final class HijriServiceTest extends TestCase
             'impossible day' => ['2025-02-30'],
             'impossible month' => ['2025-13-01'],
             'zero year' => ['0000-02-28'],
+            'midnight overflow' => ['2025-03-01 24:00:00'],
+            'hour out of range' => ['2025-03-01 25:00:00'],
         ];
     }
 
@@ -205,15 +231,43 @@ final class HijriServiceTest extends TestCase
     {
         $service = $this->app->make(HijriService::class);
         $instant = new \DateTimeImmutable('2025-03-01 12:00:00', new \DateTimeZone('UTC'));
-        $offsets = new FixedOffsetStore(1);
+        $offsets = new FixedOffsetStore(2);
 
         self::assertSame(
             GregorianToHijriConverter::default()->convertWithMetadata($instant, new UmmAlQuraCalendar, null, null, false, $offsets)->toArray(),
             $service->hijriWithMetadata($instant, 'uqu', null, null, false, $offsets)->toArray(),
         );
         self::assertSame(
-            1,
+            2,
             data_get($service->hijriWithMetadata($instant, 'uqu', null, null, false, $offsets)->toArray(), 'metadata.offsets.days'),
+        );
+    }
+
+    public function test_container_bound_offset_store_is_used_when_caller_omits_it(): void
+    {
+        $store = new FixedOffsetStore(2);
+        $this->app->instance(OffsetStore::class, $store);
+        $instant = new \DateTimeImmutable('2025-03-01 12:00:00', new \DateTimeZone('UTC'));
+
+        self::assertSame(
+            GregorianToHijriConverter::default()->convertWithMetadata($instant, new UmmAlQuraCalendar, null, null, false, $store)->toArray(),
+            $this->app->make(HijriService::class)->hijriWithMetadata($instant)->toArray(),
+        );
+    }
+
+    public function test_explicit_offset_store_takes_precedence_over_the_container_binding(): void
+    {
+        $this->app->instance(OffsetStore::class, new FixedOffsetStore(2));
+        $explicit = new FixedOffsetStore(-1);
+        $instant = new \DateTimeImmutable('2025-03-01 12:00:00', new \DateTimeZone('UTC'));
+
+        self::assertSame(
+            GregorianToHijriConverter::default()->convertWithMetadata($instant, new UmmAlQuraCalendar, null, null, false, $explicit)->toArray(),
+            $this->app->make(HijriService::class)->hijriWithMetadata($instant, 'uqu', null, null, false, $explicit)->toArray(),
+        );
+        self::assertSame(
+            -1,
+            data_get($this->app->make(HijriService::class)->hijriWithMetadata($instant, 'uqu', null, null, false, $explicit)->toArray(), 'metadata.offsets.days'),
         );
     }
 }

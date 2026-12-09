@@ -824,3 +824,14 @@ A final branch review found no blocking issues but four minor gaps, all fixed be
 2. Tests now prove explicit coordinates and explicit calendar keys beat different config defaults, rather than mirroring the shipped defaults: `MoonServiceTest`, `ParityTest`, `HijriServiceTest`.
 3. `CalendarRegistryTest` and `ParityTest` now assert the country for non-MY MABIMS keys (ID/SG/BN), so a table-mapping regression cannot pass silently.
 4. `DESIGN.md` §17.2 now lists the invalid `string` date/instant as a bridge-side `ValidationException` case.
+
+### PR review fixes
+
+All seven unique automated PR findings were valid and were fixed before merge:
+
+- `CalendarRegistry` sanitises control characters in validation messages; documented with a regression test.
+- `HijriService` resolves an application-bound `OffsetStore` when the caller omits one, while an explicit `$offsets` still wins (§7.1 step 8 / §11.4); tests cover both paths and use distinctive offset values.
+- `CivilDateResolver` now accepts only absolute date/time grammar, so relative suffixes such as `2025-03-01 +1 day` are rejected by the crescent APIs.
+- `HijriService` inspects `DateTimeImmutable::getLastErrors()` so PHP-normalised impossible times (`24:00`) are rejected; `23:59:59` remains valid.
+- `CarbonImmutable` is normalised to a native `DateTimeImmutable` before core, while native `DateTimeImmutable` instances (including the recording test double) stay verbatim.
+- The identity test now requires the three field reads core performs on the original instant; the offset-store test uses a distinctive value.

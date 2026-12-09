@@ -38,7 +38,7 @@ final readonly class CivilDateResolver
             $value = trim($date);
 
             if (preg_match('/[[:cntrl:]]/', $date) === 1
-                || preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?$/', $value, $matches) !== 1
+                || preg_match('~^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*(?:Z|[+-]\d{2}:?\d{2}))?)?$~', $value, $matches) !== 1
                 || ! checkdate((int) $matches[2], (int) $matches[3], (int) $matches[1])) {
                 throw new ValidationException(sprintf(
                     'Invalid alfalaq.date: %s. Provide an absolute YYYY-MM-DD date.',

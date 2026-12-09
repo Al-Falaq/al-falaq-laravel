@@ -25,6 +25,7 @@ final readonly class HijriService
         private CalculationParametersFactory $parameters,
         private CoordinatesFactory $coordinates,
         private GregorianToHijriConverter $converter,
+        private ?OffsetStore $containerOffsets = null,
     ) {}
 
     /**
@@ -48,7 +49,7 @@ final readonly class HijriService
             $this->observer($coordinates),
             $this->parameters($parameters),
             $sunset,
-            $offsets,
+            $offsets ?? $this->containerOffsets,
         );
     }
 
@@ -73,7 +74,7 @@ final readonly class HijriService
             $this->observer($coordinates),
             $this->parameters($parameters),
             $sunset,
-            $offsets,
+            $offsets ?? $this->containerOffsets,
         );
     }
 
@@ -105,7 +106,9 @@ final readonly class HijriService
 
     private function instant(\DateTimeInterface|string $instant, ?\DateTimeZone $zone): \DateTimeImmutable
     {
-        if ($instant instanceof \DateTimeImmutable) {
+        // Native DateTimeImmutable is already a core type. CarbonImmutable is
+        // a framework subclass and is normalised below like every other input.
+        if ($instant instanceof \DateTimeImmutable && ! is_a($instant, 'Carbon\\CarbonInterface')) {
             return $instant;
         }
 
@@ -126,10 +129,19 @@ final readonly class HijriService
         }
 
         try {
-            return new \DateTimeImmutable($value, $zone ?? $this->configuration->timezone());
+            $parsed = new \DateTimeImmutable($value, $zone ?? $this->configuration->timezone());
         } catch (\Exception) {
             throw new ValidationException(sprintf('Invalid alfalaq.instant: %s.', self::safe($value)));
         }
+
+        // PHP silently normalises impossible times such as 24:00; never let a
+        // caller's invalid instant become a different, valid one.
+        $issues = \DateTimeImmutable::getLastErrors();
+        if ($issues !== false && ($issues['warning_count'] > 0 || $issues['error_count'] > 0)) {
+            throw new ValidationException(sprintf('Invalid alfalaq.instant: %s.', self::safe($value)));
+        }
+
+        return $parsed;
     }
 
     /** Strip control characters so untrusted values cannot forge log lines. */

@@ -63,6 +63,17 @@ final class CalendarRegistryTest extends TestCase
         $this->app->make(CalendarRegistry::class)->resolve($key);
     }
 
+    public function test_exception_messages_do_not_echo_control_characters(): void
+    {
+        try {
+            $this->app->make(CalendarRegistry::class)->resolve("mabims:MY\nFAKE ENTRY");
+            self::fail('Expected a ValidationException.');
+        } catch (ValidationException $exception) {
+            self::assertStringContainsString('alfalaq.calendar', $exception->getMessage());
+            self::assertStringNotContainsString("\n", $exception->getMessage());
+        }
+    }
+
     /**
      * @return array<string, array{string, MabimsCountry}>
      */

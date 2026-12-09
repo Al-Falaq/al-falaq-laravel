@@ -555,7 +555,7 @@ Each facade implements `protected static function getFacadeAccessor(): string` r
 | `?string $model` (`qibla*`) | `spherical` (config default) or `wgs84`; selects the core calculator at the edge. |
 | `?string $cacheDiscriminator` (`timetable*`) | Required by §15.4 when an application overrides the derived calculator binding. |
 | `bool $sunset` (`hijri*`) | Maps to core `changeAtSunset: true`; explicit coordinates and parameters are required (§12). |
-| `?OffsetStore $offsets` (`hijri*`) | Passed verbatim to core; config never supplies one implicitly. |
+| `?OffsetStore $offsets` (`hijri*`) | Verbatim when supplied; otherwise an application-bound `OffsetStore` is used if present. Config never supplies one implicitly. |
 | `CalculationParameters` | Used verbatim; no factory re-derivation. |
 | `array` parameters | Applied by `CalculationParametersFactory` on top of the configured preset. |
 | `string\|HijriCalendar` calendar | Resolved via §8.3; unknown keys throw. |

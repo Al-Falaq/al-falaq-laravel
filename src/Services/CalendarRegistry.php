@@ -27,12 +27,21 @@ final readonly class CalendarRegistry
     private function mabims(string $key): HijriCalendar
     {
         if (! str_starts_with($key, 'mabims:')) {
-            throw new ValidationException(sprintf('Invalid alfalaq.calendar: %s.', $key));
+            throw $this->invalid($key);
         }
 
         $country = MabimsCountry::tryFrom(strtoupper(substr($key, 7)))
-            ?? throw new ValidationException(sprintf('Invalid alfalaq.calendar: %s.', $key));
+            ?? throw $this->invalid($key);
 
         return new MabimsCalendar($country);
+    }
+
+    private function invalid(string $key): ValidationException
+    {
+        // Strip control characters so an untrusted key cannot forge log lines.
+        return new ValidationException(sprintf(
+            'Invalid alfalaq.calendar: %s.',
+            (string) preg_replace('/[[:cntrl:]]/', '', $key),
+        ));
     }
 }

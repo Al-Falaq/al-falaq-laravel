@@ -82,6 +82,7 @@ final class CivilDateResolverTest extends TestCase
             'null byte' => ["2025-03-01\0"],
             'prefixed absolute date' => ['x2025-03-01'],
             'suffixed absolute date' => ['2025-03-01x'],
+            'anchored relative offset' => ['2025-03-01 +1 day'],
         ];
     }
 
