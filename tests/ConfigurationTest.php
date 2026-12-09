@@ -110,6 +110,8 @@ final class ConfigurationTest extends TestCase
             'cache enabled' => ['cache', ['enabled' => 'yes']],
             'cache store' => ['cache', ['store' => 123]],
             'cache ttl' => ['cache', ['ttl' => '60']],
+            'cache ttl zero' => ['cache', ['ttl' => 0]],
+            'cache ttl negative' => ['cache', ['ttl' => -1]],
             'cache prefix' => ['cache', ['prefix' => 123]],
         ];
     }
@@ -205,6 +207,13 @@ final class ConfigurationTest extends TestCase
             'ttl' => 60,
             'prefix' => 'x:',
         ], $this->app->make(ConfigurationContract::class)->cache());
+    }
+
+    public function test_cache_ttl_of_one_second_is_accepted(): void
+    {
+        $this->app['config']->set('alfalaq.cache', ['enabled' => true, 'store' => null, 'ttl' => 1, 'prefix' => 'alfalaq:']);
+
+        self::assertSame(1, $this->app->make(ConfigurationContract::class)->cache()['ttl']);
     }
 
     public function test_null_coordinates_and_mabims_calendar_key(): void

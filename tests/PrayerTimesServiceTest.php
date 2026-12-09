@@ -14,6 +14,7 @@ use AlFalaq\AlFalaq\Prayer\ValueObjects\SunnahTimes;
 use AlFalaq\AlFalaq\SharedKernel\Exceptions\ValidationException;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
+use AlFalaq\Laravel\Caching\TimetableCache;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Services\PrayerTimesService;
 use AlFalaq\Laravel\Tests\Doubles\RecordingCacheFactory;
@@ -297,11 +298,20 @@ final class PrayerTimesServiceTest extends TestCase
 
     public function test_enabled_cache_is_used_for_custom_timetable_with_discriminator(): void
     {
-        [$service, $factory] = $this->timetableServiceWithRecordingCache(true, 'bind');
+        [$service, $factory, $repository] = $this->timetableServiceWithRecordingCache(true, 'bind');
         $rows = $service->timetable(2025, 2, cacheDiscriminator: 'host-calculator');
 
         self::assertCount(28, $rows);
         self::assertSame(1, $factory->storeCalls);
+
+        $cache = $this->app->make(TimetableCache::class);
+        $coordinates = Coordinates::fromDegrees(3.1390, 101.6869);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+        $expectedKey = $cache->key($coordinates, 2025, 2, $parameters, 'host-calculator', 'alfalaq:');
+        $defaultKey = $cache->key($coordinates, 2025, 2, $parameters, null, 'alfalaq:');
+
+        self::assertContains($expectedKey, $repository->keys);
+        self::assertNotContains($defaultKey, $repository->keys);
     }
 
     public function test_disabled_cache_is_never_used_with_default_binding(): void
@@ -350,5 +360,45 @@ final class PrayerTimesServiceTest extends TestCase
         self::assertCount(28, $rows);
         self::assertSame(0, $factory->storeCalls);
         self::assertSame([], $repository->calls);
+    }
+
+    public function test_wrong_month_cache_entry_is_discarded_by_the_service(): void
+    {
+        [$service, $factory, $repository] = $this->timetableServiceWithRecordingCache(true);
+        $coordinates = Coordinates::fromDegrees(3.1390, 101.6869);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+        $cache = $this->app->make(TimetableCache::class);
+        $februaryKey = $cache->key($coordinates, 2025, 2, $parameters, null, 'alfalaq:');
+        $marchRows = TimetableService::default()->monthly($coordinates, 2025, 3, $parameters);
+
+        $repository->forever($februaryKey, $marchRows);
+        $repository->keys = [];
+
+        $rows = $service->timetable(2025, 2);
+        $expected = TimetableService::default()->monthly($coordinates, 2025, 2, $parameters);
+
+        self::assertCount(28, $rows);
+        self::assertSame(1, $factory->storeCalls);
+        self::assertContains($februaryKey, $repository->keys);
+        self::assertSame($expected[0]->toArray(), $rows[0]->toArray());
+        self::assertSame($expected[27]->toArray(), $rows[27]->toArray());
+    }
+
+    public function test_invalid_utf8_discriminator_does_not_block_timetable_calculation(): void
+    {
+        [$service, $factory] = $this->timetableServiceWithRecordingCache(false);
+        $rows = $service->timetable(2025, 2, cacheDiscriminator: "\xB1invalid");
+
+        self::assertCount(28, $rows);
+        self::assertSame(0, $factory->storeCalls);
+    }
+
+    public function test_enabled_cache_accepts_an_invalid_utf8_discriminator(): void
+    {
+        [$service, $factory] = $this->timetableServiceWithRecordingCache(true, 'bind');
+        $rows = $service->timetable(2025, 2, cacheDiscriminator: "\xB1invalid");
+
+        self::assertCount(28, $rows);
+        self::assertSame(1, $factory->storeCalls);
     }
 }

@@ -60,7 +60,6 @@ final class AlFalaqServiceProvider extends ServiceProvider
         );
         $this->app->singleton(Clock::class, LaravelClock::class);
         $defaultMarker = new DefaultTimetableMarker;
-        $this->app->instance(TimetableCache::DEFAULT_BINDING_KEY, $defaultMarker);
         $this->app->singleton(CalculationParametersFactory::class);
         $this->app->singleton(CoordinatesFactory::class);
         $this->app->singleton(CalendarRegistry::class);
@@ -71,12 +70,17 @@ final class AlFalaqServiceProvider extends ServiceProvider
         $this->app->singleton(HijriService::class);
         $this->app->singleton(
             TimetableCache::class,
-            fn (Container $app): TimetableCache => new TimetableCache(
-                $app->make(CacheFactory::class),
-                $defaultMarker,
-                $app->make(LoggerInterface::class),
-                InstalledVersions::getPrettyVersion('al-falaq/laravel') ?? 'unknown',
-            ),
+            static function (Container $app) use ($defaultMarker): TimetableCache {
+                $version = InstalledVersions::getPrettyVersion('al-falaq/laravel') ?? 'unknown';
+                $reference = InstalledVersions::getReference('al-falaq/laravel');
+
+                return new TimetableCache(
+                    $app->make(CacheFactory::class),
+                    $defaultMarker,
+                    $app->make(LoggerInterface::class),
+                    $reference === null ? $version : $version.'@'.$reference,
+                );
+            },
         );
         $this->app->singleton(AlFalaqService::class, AlFalaqManager::class);
 

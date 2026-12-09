@@ -17,6 +17,8 @@ final class RecordingLogger extends AbstractLogger
     /** @var list<array<string, mixed>> */
     public array $contexts = [];
 
+    public bool $failOnLog = false;
+
     /**
      * @param  mixed  $level
      * @param  array<string, mixed>  $context
@@ -26,5 +28,9 @@ final class RecordingLogger extends AbstractLogger
         $this->levels[] = $level;
         $this->messages[] = (string) $message;
         $this->contexts[] = $context;
+
+        if ($this->failOnLog) {
+            throw new \RuntimeException('logger down');
+        }
     }
 }

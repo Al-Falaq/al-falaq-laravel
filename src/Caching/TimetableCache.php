@@ -8,6 +8,7 @@ use AlFalaq\AlFalaq\Prayer\Enums\CalculationMethod;
 use AlFalaq\AlFalaq\Prayer\Services\TimetableService;
 use AlFalaq\AlFalaq\Prayer\ValueObjects\CalculationParameters;
 use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerSchedule;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\LibraryVersion;
 use Illuminate\Contracts\Cache\Factory;
@@ -17,8 +18,6 @@ use Psr\Log\LoggerInterface;
 /** Opt-in, version-complete cache for compact monthly timetables. */
 final readonly class TimetableCache
 {
-    public const DEFAULT_BINDING_KEY = 'alfalaq.timetable.default_binding';
-
     public function __construct(
         private Factory $cache,
         private DefaultTimetableMarker $defaultMarker,
@@ -47,7 +46,8 @@ final readonly class TimetableCache
             'library_version' => LibraryVersion::CURRENT,
             'method_source_version' => CalculationMethod::SOURCE_VERSION,
             'package_version' => $this->packageVersion,
-            'discriminator' => $discriminator,
+            // Base64 keeps arbitrary discriminator bytes losslessly UTF-8-safe for JSON.
+            'discriminator' => $discriminator === null ? null : base64_encode($discriminator),
         ];
 
         return $prefix.hash('sha256', (string) json_encode(self::sortRecursive($input), JSON_THROW_ON_ERROR));
@@ -59,8 +59,15 @@ final readonly class TimetableCache
      * @param  \Closure(): list<PrayerSchedule>  $compute
      * @return list<PrayerSchedule>
      */
-    public function remember(string $key, \Closure $compute, bool $enabled, ?string $storeName, ?int $ttl): array
-    {
+    public function remember(
+        string $key,
+        \Closure $compute,
+        bool $enabled,
+        ?string $storeName,
+        ?int $ttl,
+        ?int $expectedYear = null,
+        ?int $expectedMonth = null,
+    ): array {
         if (! $enabled) {
             return $compute();
         }
@@ -70,12 +77,13 @@ final readonly class TimetableCache
             $store = $this->cache->store($storeName);
             $cached = $store->get($key);
         } catch (\Throwable $exception) {
-            $this->logger->warning('alfalaq timetable cache read failed', ['exception' => $exception]);
+            $this->logWarning('alfalaq timetable cache read failed', $exception);
 
             return $compute();
         }
 
-        if (is_array($cached) && self::isValidRows($cached)) {
+        if (is_array($cached) && self::isValidRows($cached)
+            && ($expectedYear === null || $expectedMonth === null || self::isValidForMonth($cached, $expectedYear, $expectedMonth))) {
             /** @var list<PrayerSchedule> $cached */
             return $cached;
         }
@@ -83,13 +91,15 @@ final readonly class TimetableCache
         $computed = $compute();
 
         try {
-            if ($ttl === null) {
-                $store->forever($key, $computed);
-            } else {
-                $store->put($key, $computed, $ttl);
+            $written = $ttl === null
+                ? $store->forever($key, $computed)
+                : $store->put($key, $computed, $ttl);
+
+            if ($written === false) {
+                $this->logWarning('alfalaq timetable cache write failed', new \RuntimeException('Cache store reported a failed write.'));
             }
         } catch (\Throwable $exception) {
-            $this->logger->warning('alfalaq timetable cache write failed', ['exception' => $exception]);
+            $this->logWarning('alfalaq timetable cache write failed', $exception);
         }
 
         return $computed;
@@ -117,6 +127,56 @@ final readonly class TimetableCache
             $value,
             static fn (mixed $row): bool => $row instanceof PrayerSchedule,
         ));
+    }
+
+    /**
+     * Whether rows are the requested month's days in ascending order.
+     *
+     * The middle row is checked because the first/last UTC instants may fall in
+     * an adjacent month at extreme longitudes; the middle civil day cannot.
+     *
+     * @param  array<array-key, mixed>  $rows
+     */
+    private static function isValidForMonth(array $rows, int $year, int $month): bool
+    {
+        $days = (int) CivilDate::fromYmd($year, $month, 1)->toUtcMidnight()->format('t');
+
+        if (count($rows) !== $days) {
+            return false;
+        }
+
+        $previous = null;
+
+        foreach ($rows as $index => $row) {
+            if (! $row instanceof PrayerSchedule) {
+                return false;
+            }
+
+            $timestamp = $row->fajr->getTimestamp();
+
+            if ($previous !== null && $timestamp <= $previous) {
+                return false;
+            }
+
+            if ($index === intdiv($days, 2)
+                && $row->fajr->format('Y-m') !== sprintf('%04d-%02d', $year, $month)) {
+                return false;
+            }
+
+            $previous = $timestamp;
+        }
+
+        return true;
+    }
+
+    /** Log a cache failure without letting a broken logger replace the result. */
+    private function logWarning(string $message, \Throwable $exception): void
+    {
+        try {
+            $this->logger->warning($message, ['exception' => $exception]);
+        } catch (\Throwable) {
+            // A logging failure must not replace the computed result.
+        }
     }
 
     /**

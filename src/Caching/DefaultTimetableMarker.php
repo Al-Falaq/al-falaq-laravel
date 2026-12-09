@@ -24,6 +24,6 @@ final class DefaultTimetableMarker
     /** Whether this exact instance came from the package's default binding. */
     public function knows(object $service): bool
     {
-        return isset($this->services[$service]);
+        return ($this->services[$service] ?? false) === true;
     }
 }

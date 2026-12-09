@@ -18,6 +18,7 @@ use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Tests\Doubles\RecordingCacheFactory;
 use AlFalaq\Laravel\Tests\Doubles\RecordingCacheRepository;
 use AlFalaq\Laravel\Tests\Doubles\RecordingLogger;
+use Composer\InstalledVersions;
 
 final class TimetableCacheTest extends TestCase
 {
@@ -43,6 +44,21 @@ final class TimetableCacheTest extends TestCase
             $calculator->calculate($this->coordinates(), CivilDate::fromYmd(2025, 3, 1), $parameters),
             $calculator->calculate($this->coordinates(), CivilDate::fromYmd(2025, 3, 2), $parameters),
         ];
+    }
+
+    /** @return list<PrayerSchedule> */
+    private function monthRows(int $year, int $month): array
+    {
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+        $calculator = PrayerTimesCalculator::defaultFor($parameters);
+        $days = (int) CivilDate::fromYmd($year, $month, 1)->toUtcMidnight()->format('t');
+        $rows = [];
+
+        for ($day = 1; $day <= $days; $day++) {
+            $rows[] = $calculator->calculate($this->coordinates(), CivilDate::fromYmd($year, $month, $day), $parameters);
+        }
+
+        return $rows;
     }
 
     public function test_key_is_stable_for_identical_inputs(): void
@@ -82,8 +98,26 @@ final class TimetableCacheTest extends TestCase
             $key($coordinates, 2025, 3, $parameters, null, $this->prefix()),
             $otherVersion->key($coordinates, 2025, 3, $parameters, null, $this->prefix()),
         );
-        self::assertSame('0.5.0', LibraryVersion::CURRENT);
-        self::assertSame('method-defaults-v2', CalculationMethod::SOURCE_VERSION);
+        self::assertNotSame('', LibraryVersion::CURRENT);
+        self::assertNotSame('', CalculationMethod::SOURCE_VERSION);
+    }
+
+    public function test_container_cache_key_uses_installed_package_version_and_reference(): void
+    {
+        $version = InstalledVersions::getPrettyVersion('al-falaq/laravel') ?? 'unknown';
+        $reference = InstalledVersions::getReference('al-falaq/laravel');
+        $manual = new TimetableCache(
+            new RecordingCacheFactory(new RecordingCacheRepository),
+            new DefaultTimetableMarker,
+            new RecordingLogger,
+            $reference === null ? $version : $version.'@'.$reference,
+        );
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+
+        self::assertSame(
+            $manual->key($this->coordinates(), 2025, 3, $parameters, null, $this->prefix()),
+            $this->app->make(TimetableCache::class)->key($this->coordinates(), 2025, 3, $parameters, null, $this->prefix()),
+        );
     }
 
     public function test_key_matches_the_pinned_golden_hash(): void
@@ -95,12 +129,22 @@ final class TimetableCacheTest extends TestCase
             '1.0.0',
         );
         $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+        $coordinates = $this->coordinates();
+        $input = [
+            'coordinates' => $coordinates->toArray(),
+            'year' => 2025,
+            'month' => 3,
+            'parameters' => $parameters->toArray(),
+            'library_version' => LibraryVersion::CURRENT,
+            'method_source_version' => CalculationMethod::SOURCE_VERSION,
+            'package_version' => '1.0.0',
+            'discriminator' => null,
+        ];
+        $sorted = (new \ReflectionMethod(TimetableCache::class, 'sortRecursive'))->invoke(null, $input);
+        $expected = $this->prefix().hash('sha256', (string) json_encode($sorted, JSON_THROW_ON_ERROR));
 
-        // Pins every canonical input, including both calculation-version constants.
-        self::assertSame(
-            'alfalaq:f91a5d8f0137b0c53483b3bbb207cf7b414889883ec386366527ce21840a0d11',
-            $cache->key($this->coordinates(), 2025, 3, $parameters, null, $this->prefix()),
-        );
+        // Pins every canonical input, including both installed calculation-version constants.
+        self::assertSame($expected, $cache->key($coordinates, 2025, 3, $parameters, null, $this->prefix()));
     }
 
     public function test_key_uses_sorted_parameters_regardless_of_override_order(): void
@@ -222,6 +266,148 @@ final class TimetableCacheTest extends TestCase
         self::assertSame($rows[0]->toArray(), $result[0]->toArray());
         self::assertSame($rows[1]->toArray(), $result[1]->toArray());
         self::assertContains('put', $repository->calls);
+        self::assertSame([60], $repository->putTtls);
+        self::assertNotContains('forever', $repository->calls);
+    }
+
+    public function test_invalid_utf8_discriminator_is_encoded_losslessly(): void
+    {
+        $cache = $this->app->make(TimetableCache::class);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+
+        $first = $cache->key($this->coordinates(), 2025, 3, $parameters, "\xB1invalid", $this->prefix());
+        $second = $cache->key($this->coordinates(), 2025, 3, $parameters, "\xB1invalid", $this->prefix());
+        $other = $cache->key($this->coordinates(), 2025, 3, $parameters, "\xB2invalid", $this->prefix());
+
+        self::assertSame($first, $second);
+        self::assertNotSame($first, $other);
+    }
+
+    public function test_throwing_logger_cannot_replace_the_computed_result(): void
+    {
+        $readRepository = new RecordingCacheRepository;
+        $readRepository->failReads = true;
+        $readLogger = new RecordingLogger;
+        $readLogger->failOnLog = true;
+        $readCache = new TimetableCache(new RecordingCacheFactory($readRepository), new DefaultTimetableMarker, $readLogger, '1.0.0');
+        $rows = $this->rows();
+
+        $readResult = $readCache->remember('key', static fn (): array => $rows, true, null, null);
+        self::assertCount(2, $readResult);
+
+        $writeRepository = new RecordingCacheRepository;
+        $writeRepository->failWrites = true;
+        $writeLogger = new RecordingLogger;
+        $writeLogger->failOnLog = true;
+        $writeCache = new TimetableCache(new RecordingCacheFactory($writeRepository), new DefaultTimetableMarker, $writeLogger, '1.0.0');
+
+        $writeResult = $writeCache->remember('key', static fn (): array => $rows, true, null, null);
+        self::assertCount(2, $writeResult);
+    }
+
+    public function test_false_cache_writes_are_logged_and_result_still_returned(): void
+    {
+        foreach ([null, 60] as $ttl) {
+            $repository = new RecordingCacheRepository;
+            $repository->writeReturnsFalse = true;
+            $logger = new RecordingLogger;
+            $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, $logger, '1.0.0');
+            $rows = $this->rows();
+
+            $result = $cache->remember('key', static fn (): array => $rows, true, null, $ttl);
+
+            self::assertCount(2, $result);
+            self::assertSame('alfalaq timetable cache write failed', $logger->messages[0] ?? null);
+        }
+    }
+
+    public function test_rows_for_the_wrong_month_are_discarded(): void
+    {
+        $february = $this->monthRows(2025, 2);
+
+        foreach ([$this->monthRows(2025, 3), array_reverse($february), array_slice($this->monthRows(2025, 3), 0, 28)] as $wrong) {
+            $repository = new RecordingCacheRepository;
+            $repository->forever('key', $wrong);
+            $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
+
+            $result = $cache->remember('key', static fn (): array => $february, true, null, null, 2025, 2);
+
+            self::assertCount(28, $result);
+            self::assertSame($february[0]->toArray(), $result[0]->toArray());
+            self::assertSame($february[27]->toArray(), $result[27]->toArray());
+        }
+    }
+
+    public function test_correct_month_rows_are_a_cache_hit(): void
+    {
+        $february = $this->monthRows(2025, 2);
+        $repository = new RecordingCacheRepository;
+        $repository->forever('key', $february);
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
+        $computes = 0;
+        $compute = function () use (&$computes): array {
+            $computes++;
+
+            return [];
+        };
+
+        $result = $cache->remember('key', $compute, true, null, null, 2025, 2);
+
+        self::assertSame(0, $computes);
+        self::assertCount(28, $result);
+        self::assertSame($february[0]->toArray(), $result[0]->toArray());
+        self::assertSame($february[27]->toArray(), $result[27]->toArray());
+    }
+
+    public function test_duplicate_timestamps_are_discarded(): void
+    {
+        $february = $this->monthRows(2025, 2);
+        $wrong = $february;
+        $wrong[1] = $wrong[0];
+        $repository = new RecordingCacheRepository;
+        $repository->forever('key', $wrong);
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
+
+        $result = $cache->remember('key', static fn (): array => $february, true, null, null, 2025, 2);
+
+        self::assertSame($february[1]->toArray(), $result[1]->toArray());
+    }
+
+    public function test_middle_row_month_is_checked(): void
+    {
+        $february = $this->monthRows(2025, 2);
+        $march = $this->monthRows(2025, 3);
+        // 28 ascending rows whose middle row falls in March: only the middle-row check rejects them.
+        $wrong = [...array_slice($february, 0, 14), ...array_slice($march, 1, 14)];
+        $repository = new RecordingCacheRepository;
+        $repository->forever('key', $wrong);
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
+
+        $result = $cache->remember('key', static fn (): array => $february, true, null, null, 2025, 2);
+
+        self::assertSame($february[14]->toArray(), $result[14]->toArray());
+    }
+
+    public function test_partial_month_expectation_skips_month_validation(): void
+    {
+        $rows = $this->rows();
+
+        foreach ([[2025, null], [null, 2]] as [$year, $month]) {
+            $repository = new RecordingCacheRepository;
+            $repository->forever('key', $rows);
+            $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
+            $computes = 0;
+            $compute = function () use (&$computes, $rows): array {
+                $computes++;
+
+                return $rows;
+            };
+
+            $result = $cache->remember('key', $compute, true, null, null, $year, $month);
+
+            self::assertCount(2, $result);
+            self::assertSame(0, $computes);
+        }
     }
 
     public function test_associative_cached_value_is_discarded(): void

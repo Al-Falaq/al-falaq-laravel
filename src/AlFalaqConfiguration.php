@@ -215,7 +215,7 @@ final class AlFalaqConfiguration implements ConfigurationContract
         $prefix = $raw['prefix'] ?? 'alfalaq:';
 
         if (! is_bool($enabled) || ($store !== null && ! is_string($store))
-            || ($ttl !== null && ! is_int($ttl)) || ! is_string($prefix)) {
+            || ($ttl !== null && (! is_int($ttl) || $ttl < 1)) || ! is_string($prefix)) {
             throw $this->invalid('cache', $raw);
         }
 

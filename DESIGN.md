@@ -688,18 +688,18 @@ The key is built from a canonical, sorted representation of:
 - the **complete** `CalculationParameters::toArray()` (method, madhab, high-latitude rule, polar rule, angles, Isha/Maghrib rules, offsets, elevation, Ramadan flag, both adjustment layers);
 - `LibraryVersion::CURRENT` (`0.5.0` at design time);
 - `CalculationMethod::SOURCE_VERSION` (`method-defaults-v2` at design time);
-- the package's own version (so a wrapper-side change that affects input handling also invalidates);
-- an optional caller-supplied `cache_discriminator` when a custom calculator binding is in use.
+- the package's own version plus installed reference when available (so a wrapper-side change that affects input handling — including an update on a moving development branch — also invalidates);
+- the caller-supplied `$cacheDiscriminator` for compact `timetable()` calls (always included when supplied; metadata timetables are never cached and ignore it).
 
 Multi-dimensional arrays are recursively sorted by key before hashing; the final key is `prefix + sha256(canonical_json)`. A change to any input or to either calculation version produces a new key, so a seasonal-rule tweak or a corrected method can never serve a stale row.
 
 ### 15.4 Custom calculators
 
-The core guide states that a cache key derived from parameters is valid only for calculators built with `defaultFor($params)`; `default()` and injected calculators can differ. This package always derives its own calculator from parameters. If an application overrides the `TimetableService` binding — by `bind()`, `instance()`, `extend()` or a contextual binding — it must supply a `cache_discriminator`; otherwise the cache is bypassed for that call. The provider registers every instance its default binding creates in a WeakMap-backed marker and the cache checks the injected instance's identity against that registry, so every override form stays visible without inspecting private bindings. This is a documented contract, not a silent fallback.
+The core guide states that a cache key derived from parameters is valid only for calculators built with `defaultFor($params)`; `default()` and injected calculators can differ. This package always derives its own calculator from parameters. If an application overrides the `TimetableService` binding — by `bind()`, `instance()`, `extend()` or a contextual binding — it must supply a `cache_discriminator`; otherwise the cache is bypassed for that call. The discriminator is always included in compact timetable keys when supplied, and each custom calculator must use a distinct discriminator or they will share entries. The provider registers every instance its default binding creates in a WeakMap-backed marker and the cache checks the injected instance's identity against that registry, so every override form stays visible without inspecting private bindings. This is a documented contract, not a silent fallback.
 
 ### 15.5 Failure behaviour
 
-Cache failures (store unavailable, serialization error) are logged through Laravel's logger and the calculation proceeds without caching. A cache entry is never treated as evidence of a valid calculation: malformed data is discarded and recomputed. The core exception always propagates if the underlying calculation fails.
+Cache failures (store unavailable, serialization error, a write reporting failure, or a throwing logger) are logged best-effort through Laravel's logger and the calculation proceeds without caching. A cache entry is never treated as evidence of a valid calculation: malformed rows, wrong day counts, out-of-order rows and rows for another month are discarded and recomputed. The core exception always propagates if the underlying calculation fails.
 
 ---
 

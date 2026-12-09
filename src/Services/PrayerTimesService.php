@@ -94,15 +94,23 @@ final readonly class PrayerTimesService
         $observer = $this->observer($coordinates);
         $resolved = $this->parameters($parameters);
         $settings = $this->configuration->cache();
+        $useCache = $settings['enabled']
+            && ($cacheDiscriminator !== null || $this->cache->usesDefaultCalculator($this->timetable));
+
+        if (! $useCache) {
+            return $this->timetable->monthly($observer, $year, $month, $resolved);
+        }
+
         $key = $this->cache->key($observer, $year, $month, $resolved, $cacheDiscriminator, $settings['prefix']);
-        $bypass = ! $this->cache->usesDefaultCalculator($this->timetable) && $cacheDiscriminator === null;
 
         return $this->cache->remember(
             $key,
             fn (): array => $this->timetable->monthly($observer, $year, $month, $resolved),
-            $settings['enabled'] && ! $bypass,
+            true,
             $settings['store'],
             $settings['ttl'],
+            $year,
+            $month,
         );
     }
 

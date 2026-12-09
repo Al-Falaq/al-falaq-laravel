@@ -112,6 +112,8 @@ Run `composer update --lock --no-interaction`; the added packages are virtual/al
 
 - [ ] **Step 4: Write the cache and binding marker**
 
+> **Superseded during implementation:** the boolean-flag marker and container-probing `usesDefaultCalculator()` sketched below were replaced by the WeakMap identity registry described in "Post-implementation review fixes". The shipped code is authoritative.
+
 `src/Caching/DefaultTimetableMarker.php`:
 
 ```php
@@ -557,7 +559,7 @@ Reviewer checks performed against `DESIGN.md`, the shipped M0/M1/M3 code, and th
 1. **Staging:** M2 adds exactly four methods; the contract becomes 16 methods. Governance locks the exact list so no method is accidentally omitted or duplicated.
 2. **Provenance:** only `timetableWithMetadata()` exists for metadata; it is never cached, matching §15.1. `timetable()` stays compact.
 3. **D08:** timetable and Sunnah calculations derive `PrayerTimesCalculator::defaultFor($params)` per call; no singleton calculator is introduced. The provider binding stays calculator-free.
-4. **Custom calculators:** the provider stores the exact binding closure under a package-owned sentinel key; `TimetableCache::usesDefaultCalculator()` compares closure identity. A custom binding without a discriminator bypasses cache (§15.4), and with one it changes the key.
+4. **Custom calculators:** *(superseded — see "Post-implementation review fixes")* the provider stores the exact binding closure under a package-owned sentinel key; `TimetableCache::usesDefaultCalculator()` compares closure identity. A custom binding without a discriminator bypasses cache (§15.4), and with one it changes the key.
 5. **Cache key:** includes canonicalised coordinates, year/month, complete `CalculationParameters::toArray()`, `LibraryVersion::CURRENT`, `CalculationMethod::SOURCE_VERSION`, package version and discriminator; recursive key sorting makes array order irrelevant.
 6. **Failure behaviour:** only cache reads/writes are caught and logged; calculation and core exceptions always propagate (§17). Malformed cached rows are discarded.
 7. **Clock:** `nextPrayer()` reads `Clock` once only when `$now` is omitted; explicit instants are converted through `createFromInterface` and forced to zero-offset UTC for core. No clock read in registration, constructors or factories.
@@ -589,3 +591,16 @@ A dedicated branch review found no blocking issues but six valid notes, all fixe
 4. **Metadata caching pinned:** a recording-store test asserts `timetableWithMetadata()` never touches the cache.
 5. **Dependency inventory:** DESIGN §4.2 lists `composer-runtime-api` and `psr/log` with their purposes.
 6. **Class summaries:** `PrayerTimesService` and `AlFalaqManager` docblocks now describe the post-M2 responsibilities.
+
+## PR review fixes
+
+Automated PR review (Sourcery/CodeRabbit) raised further valid findings, all fixed before merge:
+
+- Invalid UTF-8 discriminators are base64-encoded into the canonical key, and the key is built only when caching will actually be used.
+- Cached rows are validated against the requested year/month: exact day count, ascending Fajr order and a middle-row month check; anything else is discarded and recomputed.
+- Logger failures are guarded so they cannot replace a computed timetable; cache writes reporting `false` are logged.
+- The cache key's package component includes the installed source reference, so moving-branch updates invalidate stale rows.
+- Non-positive configured TTLs are rejected as invalid `alfalaq.cache` config; TTL forwarding is asserted exactly.
+- Service tests assert the actual discriminator-bearing key, a poisoned wrong-month entry is discarded end-to-end, and facade/manager delegation uses constrained arguments with non-default inputs.
+- The golden-key test derives its expectation from the installed core version constants, so it stays correct on supported core 0.6.x.
+- README's next-prayer example uses an instant matching its schedules, Sunnah's omitted-date clock read is documented, and DESIGN states the discriminator is compact-only and must be distinct per custom calculator.

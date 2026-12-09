@@ -92,8 +92,8 @@ final class AlFalaqManagerTest extends TestCase
     {
         $manager = $this->app->make(AlFalaqService::class);
         $service = $this->app->make(PrayerTimesService::class);
-        $coordinates = Coordinates::fromDegrees(3.1390, 101.6869);
-        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+        $coordinates = Coordinates::fromDegrees(48.8566, 2.3522);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from(['method' => 'egyptian', 'madhab' => 'hanafi']);
         $now = new \DateTimeImmutable('2025-03-01 10:00:00', new \DateTimeZone('UTC'));
 
         self::assertSame(

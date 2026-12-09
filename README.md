@@ -139,7 +139,7 @@ $withMetadata = AlFalaq::timetableWithMetadata(2025, 3);
 
 $today = PrayerTimes::prayerTimes(date: CivilDate::fromYmd(2025, 3, 1));
 $tomorrow = PrayerTimes::prayerTimes(date: CivilDate::fromYmd(2025, 3, 2));
-$next = AlFalaq::nextPrayer($today, $tomorrow, now('UTC'));
+$next = AlFalaq::nextPrayer($today, $tomorrow, new \DateTimeImmutable('2025-03-01 10:00:00', new \DateTimeZone('UTC')));
 $sunnah = PrayerTimes::sunnah(date: CivilDate::fromYmd(2025, 3, 1));
 ```
 
@@ -155,7 +155,7 @@ use AlFalaq\Laravel\Contracts\Clock;
 $nowUtc = app(Clock::class)->nowUtc();
 ```
 
-Crescent methods read the clock only when you omit the date; Hijri conversion always takes an explicit instant and never reads it. `nextPrayer()` is the only M2 operation that reads the clock, again only when `$now` is omitted. Timetable caching is off by default and is never applied to metadata envelopes. See `DESIGN.md` §22 for the remaining M4 release work.
+Crescent methods read the clock only when you omit the date; Hijri conversion always takes an explicit instant and never reads it. Among the M2 operations, `nextPrayer()` reads the clock only when `$now` is omitted and `sunnah()` reads it when `$date` is omitted, so pass explicit values for deterministic results. Timetable caching is off by default and is never applied to metadata envelopes. See `DESIGN.md` §22 for the remaining M4 release work.
 
 ## Configuration
 
