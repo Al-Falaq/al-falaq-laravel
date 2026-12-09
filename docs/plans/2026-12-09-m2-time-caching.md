@@ -29,6 +29,7 @@
 ```
 docs/plans/2026-12-09-m2-time-caching.md        Task 0 – this plan + reviews
 src/Caching/TimetableCache.php                  Task 1 – key, remember, bypass, degradation
+src/Caching/DefaultTimetableMarker.php          Task 1 – contract-only default-binding detection
 tests/TimetableCacheTest.php                    Task 1
 src/AlFalaqServiceProvider.php                  Task 1 (cache binding + sentinel), Task 2
 composer.json / composer.lock                   Task 1 (composer-runtime-api, psr/log)
@@ -85,7 +86,7 @@ git commit -m "docs(m2): apply plan review fixes"
 3. `cache.enabled = false` calls the calculator every time and never touches the store.
 4. A malformed cached value (wrong type or not a list of `PrayerSchedule`) is discarded and recomputed.
 5. Store `get()`/`put()` throwing `\RuntimeException` is logged and calculation still returns; assert `LoggerInterface::warning()` was called.
-6. A custom `TimetableService` binding (host replaces the package closure) bypasses cache when no discriminator is supplied; with a discriminator the cache is used and its key differs from the default-binding key.
+6. Both custom `TimetableService` forms bypass cache when no discriminator is supplied: replacing the `bind()` closure **and** overriding with `instance()`. With a discriminator the cache is used and its key differs from the default-binding key.
 7. `null` TTL stores forever (`forever()` used), configured TTL is passed to `put()`.
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -109,7 +110,25 @@ In `composer.json`:
 
 Run `composer update --lock --no-interaction`; the added packages are virtual/already transitive, so no dependency versions should change.
 
-- [ ] **Step 4: Write the cache**
+- [ ] **Step 4: Write the cache and binding marker**
+
+`src/Caching/DefaultTimetableMarker.php`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace AlFalaq\Laravel\Caching;
+
+/** Set by the package's default TimetableService binding so overrides are detectable. */
+final class DefaultTimetableMarker
+{
+    public bool $used = false;
+}
+```
+
+`src/Caching/TimetableCache.php`:
 
 ```php
 <?php
@@ -212,13 +231,22 @@ final readonly class TimetableCache
 
     /**
      * Whether the container still uses the calculator-free binding the package registered.
+     *
+     * Only the Container contract's make() is used: the default binding sets the
+     * marker when it runs, so both bind() and instance() overrides stay visible.
      */
     public function usesDefaultCalculator(): bool
     {
-        $bindings = $this->container->getBindings();
-        $concrete = $bindings[TimetableService::class]['concrete'] ?? null;
+        $marker = $this->container->make(self::DEFAULT_BINDING_KEY);
 
-        return $concrete === $this->container->make(self::DEFAULT_BINDING_KEY);
+        if (! $marker instanceof DefaultTimetableMarker) {
+            return false;
+        }
+
+        $marker->used = false;
+        $this->container->make(TimetableService::class);
+
+        return $marker->used;
     }
 
     /** @param  array<mixed>  $value */
@@ -257,14 +285,19 @@ final readonly class TimetableCache
 
 ```php
 use AlFalaq\AlFalaq\Prayer\Services\TimetableService;
+use AlFalaq\Laravel\Caching\DefaultTimetableMarker;
 use AlFalaq\Laravel\Caching\TimetableCache;
 use Composer\InstalledVersions;
 use Illuminate\Contracts\Container\Container;
 
 // in register(), next to the other package singletons:
-$defaultTimetable = static fn (): TimetableService => TimetableService::default();
-$this->app->instance(TimetableCache::DEFAULT_BINDING_KEY, $defaultTimetable);
-$this->app->bind(TimetableService::class, $defaultTimetable); // replaces the existing bind
+$marker = new DefaultTimetableMarker;
+$this->app->instance(TimetableCache::DEFAULT_BINDING_KEY, $marker);
+$this->app->bind(TimetableService::class, static function (Container $app) use ($marker): TimetableService {
+    $marker->used = true;
+
+    return TimetableService::default();
+}); // replaces the existing bind
 $this->app->singleton(
     TimetableCache::class,
     fn (Container $app): TimetableCache => new TimetableCache(
@@ -283,7 +316,7 @@ Do not change any `register()` clock behaviour.
 `composer pint && composer stan && composer rector && composer test -- --filter 'TimetableCacheTest|BindingTest'`, then:
 
 ```bash
-git add src/Caching/TimetableCache.php src/AlFalaqServiceProvider.php composer.json composer.lock tests/TimetableCacheTest.php
+git add src/Caching/TimetableCache.php src/Caching/DefaultTimetableMarker.php src/AlFalaqServiceProvider.php composer.json composer.lock tests/TimetableCacheTest.php
 git commit -m "feat(m2): add version-aware timetable cache"
 ```
 
@@ -300,8 +333,8 @@ In `tests/PrayerTimesServiceTest.php` add:
 1. `timetable(2025, 3, $coordinates, $parameters, 'discriminator')` equals direct `TimetableService::default()->monthly(...)`; with cache disabled by config this must not read the cache store.
 2. `timetableWithMetadata()` equals direct `monthlyWithMetadata()` on every row's `toArray()`.
 3. Invalid month (`13`) throws core `ValidationException`.
-4. `nextPrayer($today, $tomorrow)` with `Date::setTestNow('2025-03-01 10:00:00')` equals direct `NextPrayerResolver::default()->resolve(..., 10:00 UTC)`; an explicit non-UTC `$now` is converted to UTC and equals the direct call with that UTC instant.
-5. `sunnah()` equals `SunnahCalculator::fromCalculator(PrayerTimesCalculator::defaultFor($params), $coords, $date, $params)->calculate()` on `toArray()`.
+4. `nextPrayer($today, $tomorrow)` with `Date::setTestNow('2025-03-01 10:00:00')` equals direct `NextPrayerResolver::default()->resolve(..., 10:00 UTC)`, asserted via `assertEquals()` on the `NextPrayer` value object plus exact `prayer`, `at` (`DATE_ATOM`) and `inSeconds` checks (`NextPrayer` has no `toArray()`); an explicit non-UTC `$now` is converted to UTC and equals the direct call with that UTC instant.
+5. `sunnah()` equals `SunnahCalculator::fromCalculator(PrayerTimesCalculator::defaultFor($params), $coords, $date, $params)->calculate()` by exact field assertions: `assertEquals()` on the `SunnahTimes` value objects plus `assertSame()` on each of `middleOfNight`, `firstThird`, `lastThird`, `fajr` and `maghrib` formatted as `DATE_ATOM`. `SunnahTimes` has no `toArray()` in v0.5.0.
 6. Per-call coordinates/parameters change the timetable and Sunnah results (use a high-latitude location with `seventh_of_night`).
 
 In `tests/ClockSpyTest.php` add: explicit `$now` makes zero clock calls; omitted `$now` makes exactly one.
@@ -315,7 +348,7 @@ In `tests/ClockSpyTest.php` add: explicit `$now` makes zero clock calls; omitted
 Add constructor dependencies: `TimetableService $timetable`, `NextPrayerResolver $nextPrayer`, `TimetableCache $cache`, `Clock $clock`. Implement the four methods with the exact §11.1 signatures:
 
 ```php
-/** @return list<PrayerSchedule> */
+/** Resolve one calendar month of UTC prayer schedules, optionally cached. @return list<PrayerSchedule> */
 public function timetable(
     int $year,
     int $month,
@@ -342,6 +375,7 @@ public function timetable(
 `timetableWithMetadata()` has the same arguments, always calls `monthlyWithMetadata()` (no cache), and returns `list<PrayerCalculationOutcome>`.
 
 ```php
+/** Resolve the upcoming prayer across today and tomorrow with a fakeable clock. */
 public function nextPrayer(PrayerSchedule $today, PrayerSchedule $tomorrow, ?\DateTimeInterface $now = null): NextPrayer
 {
     $nowUtc = $now === null
@@ -351,6 +385,7 @@ public function nextPrayer(PrayerSchedule $today, PrayerSchedule $tomorrow, ?\Da
     return $this->nextPrayer->resolve($today, $tomorrow, $nowUtc);
 }
 
+/** Resolve Sunnah night markers for one observer and civil date. */
 public function sunnah(
     Coordinates|array|null $coordinates = null,
     \DateTimeInterface|string|CivilDate|null $date = null,
@@ -396,7 +431,7 @@ git commit -m "feat(m2): add timetable, next-prayer and sunnah services"
 - [ ] **Step 3: Add the four §11.1 signatures to the contract**
 
 ```php
-/** @return list<PrayerSchedule> */
+/** Resolve one calendar month of UTC prayer schedules, optionally cached. @return list<PrayerSchedule> */
 public function timetable(
     int $year,
     int $month,
@@ -405,12 +440,14 @@ public function timetable(
     ?string $cacheDiscriminator = null,
 ): array;
 
+/** Resolve the upcoming prayer across today and tomorrow with a fakeable clock. */
 public function nextPrayer(
     PrayerSchedule $today,
     PrayerSchedule $tomorrow,
     ?\DateTimeInterface $now = null,
 ): NextPrayer;
 
+/** Resolve Sunnah night markers for one observer and civil date. */
 public function sunnah(
     Coordinates|array|null $coordinates = null,
     \DateTimeInterface|string|CivilDate|null $date = null,
@@ -418,7 +455,7 @@ public function sunnah(
     ?\DateTimeZone $zone = null,
 ): SunnahTimes;
 
-/** @return list<PrayerCalculationOutcome> */
+/** Resolve one calendar month of per-day provenance envelopes, never cached. @return list<PrayerCalculationOutcome> */
 public function timetableWithMetadata(
     int $year,
     int $month,
@@ -490,7 +527,7 @@ Also assert exact returned row count (31 for March 2025) and that all rows are c
 - [ ] **Step 2: Update README**
 
 - Implementation status: M2 now shipped; M0/M1/M2/M3 complete and M4 (release docs/tag) pending.
-- Quick start: add a timetable example with `cache_discriminator`, a next-prayer example with explicit `$now`, and a Sunnah example; note caching is opt-in and metadata is opt-in via `timetableWithMetadata()`.
+- Quick start: add a timetable example with named argument `cacheDiscriminator:`, a next-prayer example with explicit `$now`, and a Sunnah example; note caching is opt-in and metadata is opt-in via `timetableWithMetadata()`.
 - Testing paragraph: mention cache key/invalidation, clock determinism and M2 parity gates.
 - Keep the "not production ready until v0.1.0" warning.
 
@@ -532,4 +569,12 @@ Reviewer checks performed against `DESIGN.md`, the shipped M0/M1/M3 code, and th
 
 ## Plan review (agent)
 
-_Awaiting agent verdict before Task 1._
+A `php-architect` subagent reviewed the committed plan and returned **[REJECT]** with three blocking issues. All were fixed here before execution:
+
+1. **Container contract mismatch:** `Illuminate\Contracts\Container\Container` has no `getBindings()`. Replaced closure-identity detection with a package-owned `DefaultTimetableMarker`: the default binding sets `used = true` when it runs, and `usesDefaultCalculator()` resets the marker, calls `make(TimetableService::class)` through the contract, and reads the flag.
+2. **`instance()` overrides bypassed detection:** the old closure check missed `Container::instance()`, which only writes `$instances`. The marker approach sees both `bind()` and `instance()` overrides because the default closure never runs; Task 1 test 6 now covers both forms.
+3. **Core API mismatch:** `SunnahTimes` (and `NextPrayer`) have no `toArray()` in v0.5.0. Task 2 tests now use `assertEquals` on the value objects plus exact field assertions on their public readonly properties.
+
+Non-blocking reviewer notes also applied: every new contract/service method has a prose docblock summary, and the README example uses the frozen named argument `cacheDiscriminator:`.
+
+**Verdict after fixes:** `[OKAY]` — no blocking issues remain; sequential task order is unchanged.
