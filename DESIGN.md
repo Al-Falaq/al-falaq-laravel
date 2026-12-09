@@ -190,6 +190,7 @@ Laravel application
   │        ├── CoordinatesFactory → core Coordinates
   │        ├── AlFalaqService (aggregate interface) → AlFalaqManager
   │        ├── PrayerTimesService / QiblaService / MoonService / HijriService
+  │        ├── CalendarRegistry (calendar key → core HijriCalendar)
   │        └── TimetableCache (opt-in, version-aware)
   │
   ▼
@@ -346,6 +347,7 @@ return [
 | `AlFalaq\Laravel\Services\CivilDateResolver` | singleton | same | Edge date normalisation; reads Clock only for the omitted date |
 | `AlFalaq\Laravel\Services\PrayerTimesService` | singleton | same | Holds no calculator state |
 | `AlFalaq\Laravel\Services\QiblaService` | singleton | same | Delegates to injected calculator |
+| `AlFalaq\Laravel\Services\CalendarRegistry` | singleton | same | Stateless §8.3 calendar key registry |
 | `AlFalaq\Laravel\Services\MoonService` | singleton | same | Delegates to injected calculator |
 | `AlFalaq\Laravel\Services\HijriService` | singleton | same | Delegates to injected converter |
 | `AlFalaq\Laravel\Caching\TimetableCache` | singleton | same | Reads Laravel cache contract |
@@ -524,6 +526,7 @@ This is the complete stable-API signature baseline: every parameter is named and
 |---|---|---|
 | `Services\PrayerTimesService` | single-day schedule, display conversion, monthly timetable, next prayer, Sunnah markers | `PrayerTimesCalculator`, `TimetableService`, `NextPrayerResolver`, `SunnahCalculator` |
 | `Services\QiblaService` | direction + distance, model selection | `QiblaCalculator::default()` / `::wgs84()` |
+| `Services\CalendarRegistry` | §8.3 key → Hijri calendar strategy | `TabularCalendar`, `UmmAlQuraCalendar`, `MabimsCalendar` |
 | `Services\MoonService` | sunset geometry and criterion verdicts | `CrescentCalculator` |
 | `Services\HijriService` | instant → Hijri date, calendar resolution, optional `OffsetStore` | `GregorianToHijriConverter` |
 
