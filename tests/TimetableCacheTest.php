@@ -1,0 +1,203 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlFalaq\Laravel\Tests;
+
+use AlFalaq\AlFalaq\Prayer\Enums\CalculationMethod;
+use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
+use AlFalaq\AlFalaq\Prayer\Services\TimetableService;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\CalculationParameters;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerSchedule;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
+use AlFalaq\AlFalaq\SharedKernel\ValueObjects\LibraryVersion;
+use AlFalaq\Laravel\Caching\TimetableCache;
+use AlFalaq\Laravel\Factories\CalculationParametersFactory;
+use AlFalaq\Laravel\Tests\Doubles\RecordingCacheFactory;
+use AlFalaq\Laravel\Tests\Doubles\RecordingCacheRepository;
+use AlFalaq\Laravel\Tests\Doubles\RecordingLogger;
+
+final class TimetableCacheTest extends TestCase
+{
+    private function coordinates(): Coordinates
+    {
+        return Coordinates::fromDegrees(3.1390, 101.6869);
+    }
+
+    /** @return non-empty-string */
+    private function prefix(): string
+    {
+        return 'alfalaq:';
+    }
+
+    /** @return list<PrayerSchedule> */
+    private function rows(): array
+    {
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+
+        return [PrayerTimesCalculator::defaultFor($parameters)
+            ->calculate($this->coordinates(), CivilDate::fromYmd(2025, 3, 1), $parameters)];
+    }
+
+    public function test_key_is_stable_for_identical_inputs(): void
+    {
+        $cache = $this->app->make(TimetableCache::class);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+
+        $first = $cache->key($this->coordinates(), 2025, 3, $parameters, null, $this->prefix());
+        $second = $cache->key($this->coordinates(), 2025, 3, $parameters, null, $this->prefix());
+
+        self::assertSame($first, $second);
+        self::assertStringStartsWith($this->prefix(), $first);
+    }
+
+    public function test_key_changes_with_every_version_complete_input(): void
+    {
+        $cache = $this->app->make(TimetableCache::class);
+        $factory = $this->app->make(CalculationParametersFactory::class);
+        $coordinates = $this->coordinates();
+        $parameters = $factory->from();
+        $key = static fn (Coordinates $c, int $y, int $m, CalculationParameters $p, ?string $d, string $prefix): string => $cache->key($c, $y, $m, $p, $d, $prefix);
+
+        self::assertNotSame($key($coordinates, 2025, 3, $parameters, null, $this->prefix()), $key($coordinates, 2026, 3, $parameters, null, $this->prefix()));
+        self::assertNotSame($key($coordinates, 2025, 3, $parameters, null, $this->prefix()), $key($coordinates, 2025, 4, $parameters, null, $this->prefix()));
+        self::assertNotSame($key($coordinates, 2025, 3, $parameters, null, $this->prefix()), $key(Coordinates::fromDegrees(48.8566, 2.3522), 2025, 3, $parameters, null, $this->prefix()));
+        self::assertNotSame($key($coordinates, 2025, 3, $parameters, null, $this->prefix()), $key($coordinates, 2025, 3, $factory->from(['madhab' => 'hanafi']), null, $this->prefix()));
+        self::assertNotSame($key($coordinates, 2025, 3, $parameters, null, $this->prefix()), $key($coordinates, 2025, 3, $parameters, 'custom-calculator', $this->prefix()));
+        self::assertNotSame($key($coordinates, 2025, 3, $parameters, null, $this->prefix()), $key($coordinates, 2025, 3, $parameters, null, 'other:'));
+
+        $otherVersion = new TimetableCache(
+            new RecordingCacheFactory(new RecordingCacheRepository),
+            $this->app,
+            new RecordingLogger,
+            '9.9.9',
+        );
+        self::assertNotSame(
+            $key($coordinates, 2025, 3, $parameters, null, $this->prefix()),
+            $otherVersion->key($coordinates, 2025, 3, $parameters, null, $this->prefix()),
+        );
+        self::assertSame('0.5.0', LibraryVersion::CURRENT);
+        self::assertSame('method-defaults-v2', CalculationMethod::SOURCE_VERSION);
+    }
+
+    public function test_key_uses_sorted_parameters_regardless_of_override_order(): void
+    {
+        $factory = $this->app->make(CalculationParametersFactory::class);
+        $cache = $this->app->make(TimetableCache::class);
+
+        $first = $factory->from(['madhab' => 'hanafi', 'method' => 'egyptian']);
+        $second = $factory->from(['method' => 'egyptian', 'madhab' => 'hanafi']);
+
+        self::assertSame(
+            $cache->key($this->coordinates(), 2025, 3, $first, null, $this->prefix()),
+            $cache->key($this->coordinates(), 2025, 3, $second, null, $this->prefix()),
+        );
+    }
+
+    public function test_remember_stores_on_miss_and_reads_on_hit(): void
+    {
+        $rows = $this->rows();
+        $repository = new RecordingCacheRepository;
+        $factory = new RecordingCacheFactory($repository);
+        $cache = new TimetableCache($factory, $this->app, new RecordingLogger, '1.0.0');
+        $computes = 0;
+        $compute = function () use (&$computes, $rows): array {
+            $computes++;
+
+            return $rows;
+        };
+
+        $first = $cache->remember('test-key', $compute, true, null, null);
+        self::assertCount(1, $first);
+        self::assertSame($rows[0]->toArray(), $first[0]->toArray());
+        self::assertContains('forever', $repository->calls);
+
+        $second = $cache->remember('test-key', $compute, true, null, null);
+        self::assertSame($first[0]->toArray(), $second[0]->toArray());
+        self::assertSame(1, $computes);
+        self::assertSame(2, $factory->storeCalls);
+    }
+
+    public function test_disabled_cache_never_touches_the_store(): void
+    {
+        $factory = new RecordingCacheFactory(new RecordingCacheRepository);
+        $cache = new TimetableCache($factory, $this->app, new RecordingLogger, '1.0.0');
+        $rows = $this->rows();
+
+        $result = $cache->remember('key', static fn (): array => $rows, false, null, null);
+
+        self::assertSame($rows[0]->toArray(), $result[0]->toArray());
+        self::assertSame(0, $factory->storeCalls);
+    }
+
+    public function test_malformed_cached_rows_are_discarded(): void
+    {
+        $repository = new RecordingCacheRepository;
+        $repository->forever('key', ['not-a-schedule']);
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), $this->app, new RecordingLogger, '1.0.0');
+        $rows = $this->rows();
+
+        $result = $cache->remember('key', static fn (): array => $rows, true, null, null);
+
+        self::assertSame($rows[0]->toArray(), $result[0]->toArray());
+        self::assertContains('forever', $repository->calls);
+    }
+
+    public function test_store_failures_are_logged_and_calculation_proceeds(): void
+    {
+        $repository = new RecordingCacheRepository;
+        $repository->failReads = true;
+        $logger = new RecordingLogger;
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), $this->app, $logger, '1.0.0');
+        $rows = $this->rows();
+
+        $result = $cache->remember('key', static fn (): array => $rows, true, null, null);
+
+        self::assertSame($rows[0]->toArray(), $result[0]->toArray());
+        self::assertContains('warning', $logger->levels);
+    }
+
+    public function test_write_failure_is_logged_and_result_still_returned(): void
+    {
+        $repository = new RecordingCacheRepository;
+        $repository->failWrites = true;
+        $logger = new RecordingLogger;
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), $this->app, $logger, '1.0.0');
+        $rows = $this->rows();
+
+        $result = $cache->remember('key', static fn (): array => $rows, true, null, null);
+
+        self::assertSame($rows[0]->toArray(), $result[0]->toArray());
+        self::assertContains('warning', $logger->levels);
+    }
+
+    public function test_configured_ttl_is_forwarded_to_put(): void
+    {
+        $repository = new RecordingCacheRepository;
+        $factory = new RecordingCacheFactory($repository);
+        $cache = new TimetableCache($factory, $this->app, new RecordingLogger, '1.0.0');
+        $rows = $this->rows();
+
+        $result = $cache->remember('key', static fn (): array => $rows, true, 'redis', 60);
+
+        self::assertSame($rows[0]->toArray(), $result[0]->toArray());
+        self::assertContains('put', $repository->calls);
+    }
+
+    public function test_default_binding_is_detected(): void
+    {
+        self::assertTrue($this->app->make(TimetableCache::class)->usesDefaultCalculator());
+    }
+
+    public function test_bound_and_instance_overrides_are_detected(): void
+    {
+        $cache = $this->app->make(TimetableCache::class);
+
+        $this->app->bind(TimetableService::class, static fn (): TimetableService => TimetableService::default());
+        self::assertFalse($cache->usesDefaultCalculator());
+
+        $this->app->instance(TimetableService::class, TimetableService::default());
+        self::assertFalse($cache->usesDefaultCalculator());
+    }
+}

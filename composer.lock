@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ef7b7fbd15ec1d39da1a9b62c22f14e9",
+    "content-hash": "1cc11a204cf59e104b268f00352e098c",
     "packages": [
         {
             "name": "al-falaq/al-falaq",
@@ -11597,7 +11597,8 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.2"
+        "php": "^8.2",
+        "composer-runtime-api": "^2.0"
     },
     "platform-dev": {
         "ext-tokenizer": "*"

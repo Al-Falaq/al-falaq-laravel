@@ -10,6 +10,8 @@ use AlFalaq\AlFalaq\Prayer\Services\NextPrayerResolver;
 use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
 use AlFalaq\AlFalaq\Prayer\Services\TimetableService;
 use AlFalaq\AlFalaq\Qibla\Services\QiblaCalculator;
+use AlFalaq\Laravel\Caching\DefaultTimetableMarker;
+use AlFalaq\Laravel\Caching\TimetableCache;
 use AlFalaq\Laravel\Clock\LaravelClock;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
 use AlFalaq\Laravel\Contracts\AlFalaqService;
@@ -23,10 +25,13 @@ use AlFalaq\Laravel\Services\HijriService;
 use AlFalaq\Laravel\Services\MoonService;
 use AlFalaq\Laravel\Services\PrayerTimesService;
 use AlFalaq\Laravel\Services\QiblaService;
+use Composer\InstalledVersions;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Support\ServiceProvider;
+use Psr\Log\LoggerInterface;
 
 final class AlFalaqServiceProvider extends ServiceProvider
 {
@@ -62,6 +67,15 @@ final class AlFalaqServiceProvider extends ServiceProvider
         $this->app->singleton(QiblaService::class);
         $this->app->singleton(MoonService::class);
         $this->app->singleton(HijriService::class);
+        $this->app->singleton(
+            TimetableCache::class,
+            fn (Container $app): TimetableCache => new TimetableCache(
+                $app->make(CacheFactory::class),
+                $app,
+                $app->make(LoggerInterface::class),
+                InstalledVersions::getPrettyVersion('al-falaq/laravel') ?? 'unknown',
+            ),
+        );
         $this->app->singleton(AlFalaqService::class, AlFalaqManager::class);
 
         $this->app->singleton(
@@ -93,11 +107,17 @@ final class AlFalaqServiceProvider extends ServiceProvider
             ),
         );
         // No injected calculator: core TimetableService::monthly() derives its
-        // strategies from the per-call CalculationParameters (D08). M1 services
-        // must pass parameters from CalculationParametersFactory::from().
+        // strategies from the per-call CalculationParameters (D08). The marker
+        // lets the cache detect application overrides of this binding (§15.4).
+        $marker = new DefaultTimetableMarker;
+        $this->app->instance(TimetableCache::DEFAULT_BINDING_KEY, $marker);
         $this->app->bind(
             TimetableService::class,
-            fn (): TimetableService => TimetableService::default(),
+            static function (Container $app) use ($marker): TimetableService {
+                $marker->used = true;
+
+                return TimetableService::default();
+            },
         );
     }
 
