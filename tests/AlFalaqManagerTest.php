@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace AlFalaq\Laravel\Tests;
 
 use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentVerdict;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerCalculationOutcome;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerSchedule;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\Contracts\AlFalaqService;
@@ -84,5 +86,34 @@ final class AlFalaqManagerTest extends TestCase
             $manager->hijriWithMetadata($instant, 'uqu')->toArray(),
         );
         self::assertSame('uqu', $manager->calendar('uqu')->name());
+    }
+
+    public function test_delegates_m2_operations_to_prayer_times_service(): void
+    {
+        $manager = $this->app->make(AlFalaqService::class);
+        $service = $this->app->make(PrayerTimesService::class);
+        $coordinates = Coordinates::fromDegrees(3.1390, 101.6869);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+        $now = new \DateTimeImmutable('2025-03-01 10:00:00', new \DateTimeZone('UTC'));
+
+        self::assertSame(
+            array_map(static fn (PrayerSchedule $row): array => $row->toArray(), $service->timetable(2025, 3, $coordinates, $parameters, 'key')),
+            array_map(static fn (PrayerSchedule $row): array => $row->toArray(), $manager->timetable(2025, 3, $coordinates, $parameters, 'key')),
+        );
+        self::assertSame(
+            array_map(static fn (PrayerCalculationOutcome $row): array => $row->toArray(), $service->timetableWithMetadata(2025, 3, $coordinates, $parameters)),
+            array_map(static fn (PrayerCalculationOutcome $row): array => $row->toArray(), $manager->timetableWithMetadata(2025, 3, $coordinates, $parameters)),
+        );
+
+        $today = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 1));
+        $tomorrow = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 2));
+        self::assertEquals(
+            $service->nextPrayer($today, $tomorrow, $now),
+            $manager->nextPrayer($today, $tomorrow, $now),
+        );
+        self::assertEquals(
+            $service->sunnah($coordinates, CivilDate::fromYmd(2025, 3, 1), $parameters),
+            $manager->sunnah($coordinates, CivilDate::fromYmd(2025, 3, 1), $parameters),
+        );
     }
 }

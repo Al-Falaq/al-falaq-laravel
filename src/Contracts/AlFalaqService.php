@@ -13,8 +13,10 @@ use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentGeometry;
 use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentGeometryOutcome;
 use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentVerdict;
 use AlFalaq\AlFalaq\Prayer\ValueObjects\CalculationParameters;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\NextPrayer;
 use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerCalculationOutcome;
 use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerSchedule;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\SunnahTimes;
 use AlFalaq\AlFalaq\Qibla\ValueObjects\QiblaCalculationOutcome;
 use AlFalaq\AlFalaq\Qibla\ValueObjects\QiblaResult;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
@@ -151,4 +153,54 @@ interface AlFalaqService
         ?OffsetStore $offsets = null,
         ?\DateTimeZone $zone = null,
     ): HijriCalculationOutcome;
+
+    /**
+     * Resolve one calendar month of UTC prayer schedules, optionally cached.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     * @param  CalculationParameters|array<string, mixed>|null  $parameters
+     * @return list<PrayerSchedule>
+     */
+    public function timetable(
+        int $year,
+        int $month,
+        Coordinates|array|null $coordinates = null,
+        CalculationParameters|array|null $parameters = null,
+        ?string $cacheDiscriminator = null,
+    ): array;
+
+    /** Resolve the upcoming prayer across today and tomorrow with a fakeable clock. */
+    public function nextPrayer(
+        PrayerSchedule $today,
+        PrayerSchedule $tomorrow,
+        ?\DateTimeInterface $now = null,
+    ): NextPrayer;
+
+    /**
+     * Resolve Sunnah night markers for one observer and civil date.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     * @param  CalculationParameters|array<string, mixed>|null  $parameters
+     */
+    public function sunnah(
+        Coordinates|array|null $coordinates = null,
+        \DateTimeInterface|string|CivilDate|null $date = null,
+        CalculationParameters|array|null $parameters = null,
+        ?\DateTimeZone $zone = null,
+    ): SunnahTimes;
+
+    /**
+     * Resolve one calendar month of per-day provenance envelopes, never cached.
+     *
+     * @param  Coordinates|array<int, mixed>|null  $coordinates
+     * @param  CalculationParameters|array<string, mixed>|null  $parameters
+     * @return list<PrayerCalculationOutcome>
+     */
+    public function timetableWithMetadata(
+        int $year,
+        int $month,
+        Coordinates|array|null $coordinates = null,
+        CalculationParameters|array|null $parameters = null,
+        ?string $cacheDiscriminator = null,
+    ): array;
 }

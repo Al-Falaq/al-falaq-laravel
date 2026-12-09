@@ -14,6 +14,7 @@ use AlFalaq\AlFalaq\Qibla\Services\QiblaCalculator;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
 use AlFalaq\Laravel\AlFalaqConfiguration;
+use AlFalaq\Laravel\Caching\TimetableCache;
 use AlFalaq\Laravel\Clock\LaravelClock;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
 use AlFalaq\Laravel\Contracts\AlFalaqService;
@@ -42,6 +43,7 @@ final class BindingTest extends TestCase
             'parameter factory' => [CalculationParametersFactory::class],
             'coordinate factory' => [CoordinatesFactory::class],
             'calendar registry' => [CalendarRegistry::class],
+            'timetable cache' => [TimetableCache::class],
             'date resolver' => [CivilDateResolver::class],
             'prayer-times service' => [PrayerTimesService::class],
             'qibla service' => [QiblaService::class],
