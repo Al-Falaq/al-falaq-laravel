@@ -226,12 +226,12 @@ final class PrayerTimesServiceTest extends TestCase
     }
 
     /** @return array{PrayerTimesService, RecordingCacheFactory, RecordingCacheRepository} */
-    private function timetableServiceWithRecordingCache(bool $enabled, string $binding = 'default'): array
+    private function timetableServiceWithRecordingCache(bool $enabled, string $binding = 'default', ?int $ttl = null): array
     {
         $this->app['config']->set('alfalaq.cache', [
             'enabled' => $enabled,
             'store' => null,
-            'ttl' => null,
+            'ttl' => $ttl,
             'prefix' => 'alfalaq:',
         ]);
 
@@ -400,5 +400,32 @@ final class PrayerTimesServiceTest extends TestCase
 
         self::assertCount(28, $rows);
         self::assertSame(1, $factory->storeCalls);
+    }
+
+    public function test_configured_ttl_is_forwarded_by_the_service(): void
+    {
+        [$service, $factory, $repository] = $this->timetableServiceWithRecordingCache(true, 'default', 60);
+        $rows = $service->timetable(2025, 2);
+
+        self::assertCount(28, $rows);
+        self::assertSame(1, $factory->storeCalls);
+        self::assertSame([60], $repository->putTtls);
+        self::assertNotContains('forever', $repository->calls);
+    }
+
+    public function test_nearest_day_timetable_is_cached_at_high_latitudes(): void
+    {
+        [$service, $factory, $repository] = $this->timetableServiceWithRecordingCache(true);
+        $coordinates = Coordinates::fromDegrees(69.6492, 18.9553);
+        $parameters = ['polar_circle_rule' => 'nearest_day'];
+
+        $first = $service->timetable(2025, 12, $coordinates, $parameters);
+        $second = $service->timetable(2025, 12, $coordinates, $parameters);
+
+        self::assertCount(31, $first);
+        self::assertSame($first[0]->toArray(), $second[0]->toArray());
+        self::assertSame($first[30]->toArray(), $second[30]->toArray());
+        self::assertSame(['get', 'forever', 'get'], $repository->calls);
+        self::assertSame(2, $factory->storeCalls);
     }
 }

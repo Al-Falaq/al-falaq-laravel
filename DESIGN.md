@@ -555,7 +555,7 @@ Each facade implements `protected static function getFacadeAccessor(): string` r
 | `string` date or instant | Parsed with an explicit zone from config or the `$zone` argument; PHP's default timezone is never consulted. |
 | `?DateTimeZone $zone` | Used to parse string inputs and resolve "today" at the edge; never passed into a core calculation. |
 | `?string $model` (`qibla*`) | `spherical` (config default) or `wgs84`; selects the core calculator at the edge. |
-| `?string $cacheDiscriminator` (`timetable*`) | Joined to the cache key; without it, caching is bypassed when an application overrides the `TimetableService` binding (§15.4). |
+| `?string $cacheDiscriminator` (compact `timetable()` only) | Joined to the cache key; without it, caching is bypassed when an application overrides the `TimetableService` binding (§15.4). `timetableWithMetadata()` accepts it for signature symmetry but never caches and ignores it. |
 | `bool $sunset` (`hijri*`) | Maps to core `changeAtSunset: true`; explicit coordinates and parameters are required (§12). |
 | `?OffsetStore $offsets` (`hijri*`) | Verbatim when supplied; otherwise an application-bound `OffsetStore` is used if present. Config never supplies one implicitly. |
 | `CalculationParameters` | Used verbatim; no factory re-derivation. |
@@ -699,7 +699,7 @@ The core guide states that a cache key derived from parameters is valid only for
 
 ### 15.5 Failure behaviour
 
-Cache failures (store unavailable, serialization error, a write reporting failure, or a throwing logger) are logged best-effort through Laravel's logger and the calculation proceeds without caching. A cache entry is never treated as evidence of a valid calculation: malformed rows, wrong day counts, out-of-order rows and rows for another month are discarded and recomputed. The core exception always propagates if the underlying calculation fails.
+Cache failures (store unavailable, serialization error, a write reporting failure, or a throwing logger) are logged best-effort through Laravel's logger and the calculation proceeds without caching. A cache entry is never treated as evidence of a valid calculation: malformed rows, wrong day counts, decreasing rows and — except under the `nearest_day` polar rule, whose duplicate and adjacent-month rows are legal core output — rows for another month are discarded and recomputed. The core exception always propagates if the underlying calculation fails.
 
 ---
 

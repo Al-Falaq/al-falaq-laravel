@@ -359,7 +359,7 @@ final class TimetableCacheTest extends TestCase
         self::assertSame($february[27]->toArray(), $result[27]->toArray());
     }
 
-    public function test_duplicate_timestamps_are_discarded(): void
+    public function test_duplicate_timestamps_are_discarded_without_polar_fallback(): void
     {
         $february = $this->monthRows(2025, 2);
         $wrong = $february;
@@ -408,6 +408,53 @@ final class TimetableCacheTest extends TestCase
             self::assertCount(2, $result);
             self::assertSame(0, $computes);
         }
+    }
+
+    /** @return list<PrayerSchedule> */
+    private function polarDecemberRows(): array
+    {
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from(['polar_circle_rule' => 'nearest_day']);
+
+        return TimetableService::default()->monthly(
+            Coordinates::fromDegrees(69.6492, 18.9553),
+            2025,
+            12,
+            $parameters,
+        );
+    }
+
+    public function test_polar_nearest_day_rows_are_a_cache_hit_when_allowed(): void
+    {
+        $polar = $this->polarDecemberRows();
+        $repository = new RecordingCacheRepository;
+        $repository->forever('key', $polar);
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
+        $computes = 0;
+        $compute = function () use (&$computes): array {
+            $computes++;
+
+            return [];
+        };
+
+        $result = $cache->remember('key', $compute, true, null, null, 2025, 12, true);
+
+        self::assertSame(0, $computes);
+        self::assertCount(31, $result);
+        self::assertSame($polar[0]->toArray(), $result[0]->toArray());
+    }
+
+    public function test_polar_nearest_day_rows_are_discarded_without_the_fallback(): void
+    {
+        $polar = $this->polarDecemberRows();
+        $repository = new RecordingCacheRepository;
+        $repository->forever('key', $polar);
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
+        $sentinel = $this->rows();
+
+        $result = $cache->remember('key', static fn (): array => $sentinel, true, null, null, 2025, 12);
+
+        self::assertCount(2, $result);
+        self::assertSame($sentinel[0]->toArray(), $result[0]->toArray());
     }
 
     public function test_associative_cached_value_is_discarded(): void

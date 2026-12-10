@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlFalaq\Laravel\Services;
 
+use AlFalaq\AlFalaq\Prayer\Enums\PolarCircleRule;
 use AlFalaq\AlFalaq\Prayer\Services\NextPrayerResolver;
 use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
 use AlFalaq\AlFalaq\Prayer\Services\SunnahCalculator;
@@ -111,6 +112,7 @@ final readonly class PrayerTimesService
             $settings['ttl'],
             $year,
             $month,
+            $resolved->polarCircleRule === PolarCircleRule::NEAREST_DAY,
         );
     }
 

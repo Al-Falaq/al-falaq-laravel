@@ -586,7 +586,7 @@ Non-blocking reviewer notes also applied: every new contract/service method has 
 A dedicated branch review found no blocking issues but six valid notes, all fixed before the PR:
 
 1. **Override detection hardened:** the boolean-marker probe missed `extend()` and contextual bindings. The provider now registers every instance its default binding creates in a WeakMap-backed `DefaultTimetableMarker`, and `TimetableCache::usesDefaultCalculator()` checks the injected instance's identity. Service-level tests cover `bind()`, `instance()`, `extend()` and contextual overrides.
-2. **Golden cache key:** `TimetableCacheTest` pins an exact SHA-256 key, so dropping either calculation-version constant from the canonical input fails the suite.
+2. **Golden cache key:** `TimetableCacheTest` pins an exact SHA-256 key, so dropping either calculation-version constant from the canonical input fails the suite. *(Superseded by the PR review fixes below: the expectation now derives from the installed constants so supported core 0.6.x stays green.)*
 3. **Error-policy reconciliation:** DESIGN §17.2 no longer lists a missing discriminator as a `ValidationException`; §11.4 now states that it bypasses caching.
 4. **Metadata caching pinned:** a recording-store test asserts `timetableWithMetadata()` never touches the cache.
 5. **Dependency inventory:** DESIGN §4.2 lists `composer-runtime-api` and `psr/log` with their purposes.
@@ -597,10 +597,10 @@ A dedicated branch review found no blocking issues but six valid notes, all fixe
 Automated PR review (Sourcery/CodeRabbit) raised further valid findings, all fixed before merge:
 
 - Invalid UTF-8 discriminators are base64-encoded into the canonical key, and the key is built only when caching will actually be used.
-- Cached rows are validated against the requested year/month: exact day count, ascending Fajr order and a middle-row month check; anything else is discarded and recomputed.
+- Cached rows are validated against the requested year/month: exact day count, ascending Fajr order and a middle-row month check; anything else is discarded and recomputed. Under `nearest_day` (the only rule producing duplicate/adjacent-month legal rows) both relaxations apply, with a Tromsø polar regression test.
 - Logger failures are guarded so they cannot replace a computed timetable; cache writes reporting `false` are logged.
 - The cache key's package component includes the installed source reference, so moving-branch updates invalidate stale rows.
 - Non-positive configured TTLs are rejected as invalid `alfalaq.cache` config; TTL forwarding is asserted exactly.
-- Service tests assert the actual discriminator-bearing key, a poisoned wrong-month entry is discarded end-to-end, and facade/manager delegation uses constrained arguments with non-default inputs.
+- Service tests assert the actual discriminator-bearing key, a poisoned wrong-month entry is discarded end-to-end, facade delegation uses constrained arguments, manager comparisons use non-default inputs, and the manager's discriminator forwarding is asserted through a recording cache.
 - The golden-key test derives its expectation from the installed core version constants, so it stays correct on supported core 0.6.x.
 - README's next-prayer example uses an instant matching its schedules, Sunnah's omitted-date clock read is documented, and DESIGN states the discriminator is compact-only and must be distinct per custom calculator.

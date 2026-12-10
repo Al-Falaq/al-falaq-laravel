@@ -67,6 +67,7 @@ final readonly class TimetableCache
         ?int $ttl,
         ?int $expectedYear = null,
         ?int $expectedMonth = null,
+        bool $allowOutOfMonthRows = false,
     ): array {
         if (! $enabled) {
             return $compute();
@@ -83,7 +84,7 @@ final readonly class TimetableCache
         }
 
         if (is_array($cached) && self::isValidRows($cached)
-            && ($expectedYear === null || $expectedMonth === null || self::isValidForMonth($cached, $expectedYear, $expectedMonth))) {
+            && ($expectedYear === null || $expectedMonth === null || self::isValidForMonth($cached, $expectedYear, $expectedMonth, $allowOutOfMonthRows))) {
             /** @var list<PrayerSchedule> $cached */
             return $cached;
         }
@@ -134,10 +135,12 @@ final readonly class TimetableCache
      *
      * The middle row is checked because the first/last UTC instants may fall in
      * an adjacent month at extreme longitudes; the middle civil day cannot.
+     * Under NEAREST_DAY even that check is unsafe: unsolvable dates map to the
+     * nearest solvable date, so duplicates and adjacent-month rows are legal.
      *
      * @param  array<array-key, mixed>  $rows
      */
-    private static function isValidForMonth(array $rows, int $year, int $month): bool
+    private static function isValidForMonth(array $rows, int $year, int $month, bool $allowOutOfMonthRows = false): bool
     {
         $days = (int) CivilDate::fromYmd($year, $month, 1)->toUtcMidnight()->format('t');
 
@@ -154,11 +157,14 @@ final readonly class TimetableCache
 
             $timestamp = $row->fajr->getTimestamp();
 
-            if ($previous !== null && $timestamp <= $previous) {
+            // NEAREST_DAY maps consecutive unsolvable dates to one solvable date,
+            // so equal adjacent timestamps are legal output under that rule only.
+            if ($previous !== null && ($allowOutOfMonthRows ? $timestamp < $previous : $timestamp <= $previous)) {
                 return false;
             }
 
-            if ($index === intdiv($days, 2)
+            if (! $allowOutOfMonthRows
+                && $index === intdiv($days, 2)
                 && $row->fajr->format('Y-m') !== sprintf('%04d-%02d', $year, $month)) {
                 return false;
             }
