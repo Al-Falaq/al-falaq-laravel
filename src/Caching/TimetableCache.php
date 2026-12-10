@@ -54,6 +54,28 @@ final readonly class TimetableCache
     }
 
     /**
+     * Build the key, logging and returning null if canonical serialisation fails.
+     *
+     * @return string|null Null means the caller must calculate without caching.
+     */
+    public function safeKey(
+        Coordinates $coordinates,
+        int $year,
+        int $month,
+        CalculationParameters $parameters,
+        ?string $discriminator,
+        string $prefix,
+    ): ?string {
+        try {
+            return $this->key($coordinates, $year, $month, $parameters, $discriminator, $prefix);
+        } catch (\JsonException $exception) {
+            $this->logWarning('alfalaq timetable cache key serialisation failed', $exception);
+
+            return null;
+        }
+    }
+
+    /**
      * Return cached schedules or compute and store them.
      *
      * @param  \Closure(): list<PrayerSchedule>  $compute
@@ -133,10 +155,10 @@ final readonly class TimetableCache
     /**
      * Whether rows are the requested month's days in ascending order.
      *
-     * The middle row is checked because the first/last UTC instants may fall in
-     * an adjacent month at extreme longitudes; the middle civil day cannot.
-     * Under NEAREST_DAY even that check is unsafe: unsolvable dates map to the
-     * nearest solvable date, so duplicates and adjacent-month rows are legal.
+     * Every row is checked against its expected civil day; a far-western row's
+     * UTC Dhuhr may fall on the following day. Under NEAREST_DAY that mapping is
+     * unsafe: unsolvable dates map to a neighbouring solvable date, so only the
+     * count and non-decreasing order can be asserted.
      *
      * @param  array<array-key, mixed>  $rows
      */
@@ -163,10 +185,19 @@ final readonly class TimetableCache
                 return false;
             }
 
-            if (! $allowOutOfMonthRows
-                && $index === intdiv($days, 2)
-                && $row->fajr->format('Y-m') !== sprintf('%04d-%02d', $year, $month)) {
-                return false;
+            if (! $allowOutOfMonthRows) {
+                // Each row must be the requested civil day (or its next UTC day
+                // at far-western longitudes). A shifted month cannot pass.
+                $expectedDay = CivilDate::fromYmd($year, $month, $index + 1)
+                    ->toUtcMidnight()
+                    ->format('Y-m-d');
+                $nextUtcDay = (new \DateTimeImmutable($expectedDay, new \DateTimeZone('UTC')))
+                    ->modify('+1 day')
+                    ->format('Y-m-d');
+
+                if (! in_array($row->dhuhr->format('Y-m-d'), [$expectedDay, $nextUtcDay], true)) {
+                    return false;
+                }
             }
 
             $previous = $timestamp;

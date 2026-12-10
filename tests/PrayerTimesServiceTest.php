@@ -14,11 +14,13 @@ use AlFalaq\AlFalaq\Prayer\ValueObjects\SunnahTimes;
 use AlFalaq\AlFalaq\SharedKernel\Exceptions\ValidationException;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
+use AlFalaq\Laravel\Caching\DefaultTimetableMarker;
 use AlFalaq\Laravel\Caching\TimetableCache;
 use AlFalaq\Laravel\Factories\CalculationParametersFactory;
 use AlFalaq\Laravel\Services\PrayerTimesService;
 use AlFalaq\Laravel\Tests\Doubles\RecordingCacheFactory;
 use AlFalaq\Laravel\Tests\Doubles\RecordingCacheRepository;
+use AlFalaq\Laravel\Tests\Doubles\RecordingLogger;
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Support\Facades\Date;
 
@@ -432,6 +434,27 @@ final class PrayerTimesServiceTest extends TestCase
         self::assertSame(1, $factory->storeCalls);
         self::assertSame([60], $repository->putTtls);
         self::assertNotContains('forever', $repository->calls);
+    }
+
+    public function test_key_serialisation_failure_still_returns_a_timetable(): void
+    {
+        $this->timetableServiceWithRecordingCache(true);
+        $repository = new RecordingCacheRepository;
+        $logger = new RecordingLogger;
+        $this->app->instance(TimetableCache::class, new TimetableCache(
+            new RecordingCacheFactory($repository),
+            new DefaultTimetableMarker,
+            $logger,
+            "\xB1invalid",
+        ));
+        $this->app->forgetInstance(PrayerTimesService::class);
+        $service = $this->app->make(PrayerTimesService::class);
+
+        $rows = $service->timetable(2025, 2, cacheDiscriminator: 'x');
+
+        self::assertCount(28, $rows);
+        self::assertSame([], $repository->calls);
+        self::assertContains('alfalaq timetable cache key serialisation failed', $logger->messages);
     }
 
     public function test_nearest_day_timetable_is_cached_at_high_latitudes(): void

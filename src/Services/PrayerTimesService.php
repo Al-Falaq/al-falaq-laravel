@@ -102,7 +102,11 @@ final readonly class PrayerTimesService
             return $this->timetable->monthly($observer, $year, $month, $resolved);
         }
 
-        $key = $this->cache->key($observer, $year, $month, $resolved, $cacheDiscriminator, $settings['prefix']);
+        $key = $this->cache->safeKey($observer, $year, $month, $resolved, $cacheDiscriminator, $settings['prefix']);
+
+        if ($key === null) {
+            return $this->timetable->monthly($observer, $year, $month, $resolved);
+        }
 
         return $this->cache->remember(
             $key,

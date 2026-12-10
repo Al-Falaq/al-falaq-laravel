@@ -61,6 +61,25 @@ final class TimetableCacheTest extends TestCase
         return $rows;
     }
 
+    /** @return list<PrayerSchedule> */
+    private function sequenceRows(string $start, int $count): array
+    {
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+        $calculator = PrayerTimesCalculator::defaultFor($parameters);
+        $startDate = new \DateTimeImmutable($start, new \DateTimeZone('UTC'));
+        $rows = [];
+
+        for ($day = 0; $day < $count; $day++) {
+            $rows[] = $calculator->calculate(
+                $this->coordinates(),
+                CivilDate::fromDateTime($startDate->modify(sprintf('+%d days', $day))),
+                $parameters,
+            );
+        }
+
+        return $rows;
+    }
+
     public function test_key_is_stable_for_identical_inputs(): void
     {
         $cache = $this->app->make(TimetableCache::class);
@@ -145,6 +164,21 @@ final class TimetableCacheTest extends TestCase
 
         // Pins every canonical input, including both installed calculation-version constants.
         self::assertSame($expected, $cache->key($coordinates, 2025, 3, $parameters, null, $this->prefix()));
+    }
+
+    public function test_safe_key_logs_and_returns_null_on_serialisation_failure(): void
+    {
+        $logger = new RecordingLogger;
+        $cache = new TimetableCache(
+            new RecordingCacheFactory(new RecordingCacheRepository),
+            new DefaultTimetableMarker,
+            $logger,
+            "\xB1invalid",
+        );
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+
+        self::assertNull($cache->safeKey($this->coordinates(), 2025, 3, $parameters, null, $this->prefix()));
+        self::assertContains('alfalaq timetable cache key serialisation failed', $logger->messages);
     }
 
     public function test_key_uses_sorted_parameters_regardless_of_override_order(): void
@@ -336,6 +370,21 @@ final class TimetableCacheTest extends TestCase
             self::assertSame($february[0]->toArray(), $result[0]->toArray());
             self::assertSame($february[27]->toArray(), $result[27]->toArray());
         }
+    }
+
+    public function test_shifted_day_sequence_is_discarded(): void
+    {
+        $february = $this->monthRows(2025, 2);
+        $shifted = $this->sequenceRows('2025-01-20', 28);
+        $repository = new RecordingCacheRepository;
+        $repository->forever('key', $shifted);
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
+
+        $result = $cache->remember('key', static fn (): array => $february, true, null, null, 2025, 2);
+
+        self::assertCount(28, $result);
+        self::assertSame($february[0]->toArray(), $result[0]->toArray());
+        self::assertSame($february[27]->toArray(), $result[27]->toArray());
     }
 
     public function test_correct_month_rows_are_a_cache_hit(): void
