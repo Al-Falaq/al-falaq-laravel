@@ -155,8 +155,9 @@ final readonly class TimetableCache
     /**
      * Whether rows are the requested month's days in ascending order.
      *
-     * Every row is checked against its expected civil day; a far-western row's
-     * UTC Dhuhr may fall on the following day. Under NEAREST_DAY that mapping is
+     * Every row is checked against its expected civil day; a far-eastern row's
+     * UTC Dhuhr may fall on the previous day and a far-western row's on the next.
+     * Under NEAREST_DAY that mapping is
      * unsafe: unsolvable dates map to a neighbouring solvable date, so only the
      * count and non-decreasing order can be asserted.
      *
@@ -191,11 +192,14 @@ final readonly class TimetableCache
                 $expectedDay = CivilDate::fromYmd($year, $month, $index + 1)
                     ->toUtcMidnight()
                     ->format('Y-m-d');
-                $nextUtcDay = (new \DateTimeImmutable($expectedDay, new \DateTimeZone('UTC')))
-                    ->modify('+1 day')
-                    ->format('Y-m-d');
+                $utcDate = new \DateTimeImmutable($expectedDay, new \DateTimeZone('UTC'));
+                $allowedDays = [
+                    $utcDate->modify('-1 day')->format('Y-m-d'),
+                    $expectedDay,
+                    $utcDate->modify('+1 day')->format('Y-m-d'),
+                ];
 
-                if (! in_array($row->dhuhr->format('Y-m-d'), [$expectedDay, $nextUtcDay], true)) {
+                if (! in_array($row->dhuhr->format('Y-m-d'), $allowedDays, true)) {
                     return false;
                 }
             }

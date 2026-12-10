@@ -387,6 +387,34 @@ final class TimetableCacheTest extends TestCase
         self::assertSame($february[27]->toArray(), $result[27]->toArray());
     }
 
+    public function test_previous_day_utc_dhuhr_rows_are_a_cache_hit(): void
+    {
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from([
+            'method' => 'muslim_world_league',
+            'adjustments' => ['dhuhr' => -60],
+        ]);
+        $coordinates = Coordinates::fromDegrees(0, 179);
+        $rows = TimetableService::default()->monthly($coordinates, 2025, 2, $parameters);
+
+        self::assertSame('2025-01-31', $rows[0]->dhuhr->format('Y-m-d'));
+
+        $repository = new RecordingCacheRepository;
+        $repository->forever('key', $rows);
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
+        $computes = 0;
+        $compute = function () use (&$computes): array {
+            $computes++;
+
+            return [];
+        };
+
+        $result = $cache->remember('key', $compute, true, null, null, 2025, 2);
+
+        self::assertSame(0, $computes);
+        self::assertCount(28, $result);
+        self::assertSame($rows[0]->toArray(), $result[0]->toArray());
+    }
+
     public function test_correct_month_rows_are_a_cache_hit(): void
     {
         $february = $this->monthRows(2025, 2);
