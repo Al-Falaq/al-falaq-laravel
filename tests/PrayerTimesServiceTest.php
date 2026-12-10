@@ -384,6 +384,27 @@ final class PrayerTimesServiceTest extends TestCase
         self::assertSame($expected[27]->toArray(), $rows[27]->toArray());
     }
 
+    public function test_same_count_wrong_middle_month_entry_is_discarded_without_polar_fallback(): void
+    {
+        [$service, $factory, $repository] = $this->timetableServiceWithRecordingCache(true);
+        $coordinates = Coordinates::fromDegrees(3.1390, 101.6869);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from();
+        $cache = $this->app->make(TimetableCache::class);
+        $februaryKey = $cache->key($coordinates, 2025, 2, $parameters, null, 'alfalaq:');
+        $february = TimetableService::default()->monthly($coordinates, 2025, 2, $parameters);
+        $march = TimetableService::default()->monthly($coordinates, 2025, 3, $parameters);
+        $mixed = [...array_slice($february, 0, 14), ...array_slice($march, 1, 14)];
+
+        $repository->forever($februaryKey, $mixed);
+        $repository->keys = [];
+
+        $rows = $service->timetable(2025, 2);
+
+        self::assertCount(28, $rows);
+        self::assertSame($february[14]->toArray(), $rows[14]->toArray());
+        self::assertSame($february[27]->toArray(), $rows[27]->toArray());
+    }
+
     public function test_invalid_utf8_discriminator_does_not_block_timetable_calculation(): void
     {
         [$service, $factory] = $this->timetableServiceWithRecordingCache(false);

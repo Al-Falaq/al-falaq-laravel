@@ -457,6 +457,19 @@ final class TimetableCacheTest extends TestCase
         self::assertSame($sentinel[0]->toArray(), $result[0]->toArray());
     }
 
+    public function test_decreasing_polar_rows_are_discarded_even_when_allowed(): void
+    {
+        $repository = new RecordingCacheRepository;
+        $repository->forever('key', array_reverse($this->polarDecemberRows()));
+        $cache = new TimetableCache(new RecordingCacheFactory($repository), new DefaultTimetableMarker, new RecordingLogger, '1.0.0');
+        $sentinel = $this->rows();
+
+        $result = $cache->remember('key', static fn (): array => $sentinel, true, null, null, 2025, 12, true);
+
+        self::assertCount(2, $result);
+        self::assertSame($sentinel[0]->toArray(), $result[0]->toArray());
+    }
+
     public function test_associative_cached_value_is_discarded(): void
     {
         $rows = $this->rows();
