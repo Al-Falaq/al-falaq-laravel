@@ -238,12 +238,13 @@ PHP;
         }
     }
 
-    public function test_staged_contract_methods_match_m1_plus_m3(): void
+    public function test_staged_contract_methods_match_m1_m2_m3(): void
     {
         $expected = [
             'prayerTimes', 'prayerTimesWithMetadata', 'qibla', 'qiblaWithMetadata', 'parameters',
             'calendar', 'crescentGeometry', 'crescentVerdicts', 'hijri',
             'crescentGeometryWithMetadata', 'crescentEvaluationWithMetadata', 'hijriWithMetadata',
+            'timetable', 'timetableWithMetadata', 'nextPrayer', 'sunnah',
         ];
         $actual = array_map(
             static fn (ReflectionMethod $method): string => $method->getName(),
@@ -252,7 +253,7 @@ PHP;
         sort($expected);
         sort($actual);
 
-        self::assertSame($expected, $actual, 'M2 methods must not appear before M2 is implemented.');
+        self::assertSame($expected, $actual, 'The staged contract must contain exactly the M1+M2+M3 methods.');
     }
 
     public function test_services_and_facades_have_prose_docblocks(): void

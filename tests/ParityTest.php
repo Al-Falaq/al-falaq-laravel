@@ -11,7 +11,14 @@ use AlFalaq\AlFalaq\Hijri\Strategies\TabularCalendar;
 use AlFalaq\AlFalaq\Hijri\Strategies\UmmAlQuraCalendar;
 use AlFalaq\AlFalaq\Moon\Services\CrescentCalculator;
 use AlFalaq\AlFalaq\Moon\ValueObjects\CrescentVerdict;
+use AlFalaq\AlFalaq\Prayer\Services\NextPrayerResolver;
 use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
+use AlFalaq\AlFalaq\Prayer\Services\SunnahCalculator;
+use AlFalaq\AlFalaq\Prayer\Services\TimetableService;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\NextPrayer;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerCalculationOutcome;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\PrayerSchedule;
+use AlFalaq\AlFalaq\Prayer\ValueObjects\SunnahTimes;
 use AlFalaq\AlFalaq\Qibla\Services\QiblaCalculator;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\CivilDate;
 use AlFalaq\AlFalaq\SharedKernel\ValueObjects\Coordinates;
@@ -248,5 +255,88 @@ final class ParityTest extends TestCase
                 ->hijri($instant, 'uqu', $coordinates, ['method' => 'jakim'], true)
                 ->toArray(),
         );
+    }
+
+    public function test_timetable_matches_a_direct_core_call(): void
+    {
+        $coordinates = $this->coordinates();
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from(['method' => 'jakim']);
+        $expected = array_map(
+            static fn (PrayerSchedule $row): array => $row->toArray(),
+            TimetableService::default()->monthly($coordinates, 2025, 3, $parameters),
+        );
+        $service = $this->app->make(PrayerTimesService::class);
+        $manager = $this->app->make(AlFalaqService::class);
+
+        self::assertCount(31, $expected);
+        self::assertSame(
+            $expected,
+            array_map(static fn (PrayerSchedule $row): array => $row->toArray(), $service->timetable(2025, 3, $coordinates, $parameters, 'parity')),
+        );
+        self::assertSame(
+            $expected,
+            array_map(static fn (PrayerSchedule $row): array => $row->toArray(), $manager->timetable(2025, 3, $coordinates, $parameters, 'parity')),
+        );
+    }
+
+    public function test_timetable_metadata_matches_a_direct_core_call(): void
+    {
+        $coordinates = $this->coordinates();
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from(['method' => 'jakim']);
+        $expected = array_map(
+            static fn (PrayerCalculationOutcome $row): array => $row->toArray(),
+            TimetableService::default()->monthlyWithMetadata($coordinates, 2025, 3, $parameters),
+        );
+
+        self::assertCount(31, $expected);
+        foreach ([$this->app->make(PrayerTimesService::class), $this->app->make(AlFalaqService::class)] as $subject) {
+            self::assertSame(
+                $expected,
+                array_map(
+                    static fn (PrayerCalculationOutcome $row): array => $row->toArray(),
+                    $subject->timetableWithMetadata(2025, 3, $coordinates, $parameters),
+                ),
+            );
+        }
+    }
+
+    public function test_next_prayer_matches_a_direct_core_call(): void
+    {
+        $service = $this->app->make(PrayerTimesService::class);
+        $today = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 1));
+        $tomorrow = $service->prayerTimes(date: CivilDate::fromYmd(2025, 3, 2));
+        $now = new \DateTimeImmutable('2025-03-01 10:00:00', new \DateTimeZone('UTC'));
+        $expected = NextPrayerResolver::default()->resolve($today, $tomorrow, $now);
+
+        self::assertInstanceOf(NextPrayer::class, $expected);
+        foreach ([$service, $this->app->make(AlFalaqService::class)] as $subject) {
+            $actual = $subject->nextPrayer($today, $tomorrow, $now);
+            self::assertInstanceOf(NextPrayer::class, $actual);
+            self::assertSame($expected->prayer, $actual->prayer);
+            self::assertSame($expected->at->format(DATE_ATOM), $actual->at->format(DATE_ATOM));
+            self::assertSame($expected->inSeconds, $actual->inSeconds);
+        }
+    }
+
+    public function test_sunnah_matches_a_direct_core_call(): void
+    {
+        $coordinates = $this->coordinates();
+        $date = CivilDate::fromYmd(2025, 3, 1);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from(['method' => 'jakim']);
+        $expected = SunnahCalculator::fromCalculator(
+            PrayerTimesCalculator::defaultFor($parameters),
+            $coordinates,
+            $date,
+            $parameters,
+        )->calculate();
+
+        self::assertInstanceOf(SunnahTimes::class, $expected);
+        foreach ([$this->app->make(PrayerTimesService::class), $this->app->make(AlFalaqService::class)] as $subject) {
+            $actual = $subject->sunnah($coordinates, $date, $parameters);
+            self::assertInstanceOf(SunnahTimes::class, $actual);
+            foreach (['middleOfNight', 'firstThird', 'lastThird', 'fajr', 'maghrib'] as $field) {
+                self::assertSame($expected->{$field}->format(DATE_ATOM), $actual->{$field}->format(DATE_ATOM));
+            }
+        }
     }
 }

@@ -10,6 +10,8 @@ use AlFalaq\AlFalaq\Prayer\Services\NextPrayerResolver;
 use AlFalaq\AlFalaq\Prayer\Services\PrayerTimesCalculator;
 use AlFalaq\AlFalaq\Prayer\Services\TimetableService;
 use AlFalaq\AlFalaq\Qibla\Services\QiblaCalculator;
+use AlFalaq\Laravel\Caching\DefaultTimetableMarker;
+use AlFalaq\Laravel\Caching\TimetableCache;
 use AlFalaq\Laravel\Clock\LaravelClock;
 use AlFalaq\Laravel\Contracts\AlFalaqConfiguration as ConfigurationContract;
 use AlFalaq\Laravel\Contracts\AlFalaqService;
@@ -23,10 +25,13 @@ use AlFalaq\Laravel\Services\HijriService;
 use AlFalaq\Laravel\Services\MoonService;
 use AlFalaq\Laravel\Services\PrayerTimesService;
 use AlFalaq\Laravel\Services\QiblaService;
+use Composer\InstalledVersions;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Support\ServiceProvider;
+use Psr\Log\LoggerInterface;
 
 final class AlFalaqServiceProvider extends ServiceProvider
 {
@@ -54,6 +59,7 @@ final class AlFalaqServiceProvider extends ServiceProvider
             ),
         );
         $this->app->singleton(Clock::class, LaravelClock::class);
+        $defaultMarker = new DefaultTimetableMarker;
         $this->app->singleton(CalculationParametersFactory::class);
         $this->app->singleton(CoordinatesFactory::class);
         $this->app->singleton(CalendarRegistry::class);
@@ -62,6 +68,20 @@ final class AlFalaqServiceProvider extends ServiceProvider
         $this->app->singleton(QiblaService::class);
         $this->app->singleton(MoonService::class);
         $this->app->singleton(HijriService::class);
+        $this->app->singleton(
+            TimetableCache::class,
+            static function (Container $app) use ($defaultMarker): TimetableCache {
+                $version = InstalledVersions::getPrettyVersion('al-falaq/laravel') ?? 'unknown';
+                $reference = InstalledVersions::getReference('al-falaq/laravel');
+
+                return new TimetableCache(
+                    $app->make(CacheFactory::class),
+                    $defaultMarker,
+                    $app->make(LoggerInterface::class),
+                    $reference === null ? $version : $version.'@'.$reference,
+                );
+            },
+        );
         $this->app->singleton(AlFalaqService::class, AlFalaqManager::class);
 
         $this->app->singleton(
@@ -93,11 +113,16 @@ final class AlFalaqServiceProvider extends ServiceProvider
             ),
         );
         // No injected calculator: core TimetableService::monthly() derives its
-        // strategies from the per-call CalculationParameters (D08). M1 services
-        // must pass parameters from CalculationParametersFactory::from().
+        // strategies from the per-call CalculationParameters (D08). Every instance
+        // this binding creates is registered so the cache can recognise it (§15.4).
         $this->app->bind(
             TimetableService::class,
-            fn (): TimetableService => TimetableService::default(),
+            static function (Container $app) use ($defaultMarker): TimetableService {
+                $service = TimetableService::default();
+                $defaultMarker->remember($service);
+
+                return $service;
+            },
         );
     }
 

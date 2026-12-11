@@ -270,4 +270,16 @@ final class HijriServiceTest extends TestCase
             data_get($this->app->make(HijriService::class)->hijriWithMetadata($instant, 'uqu', null, null, false, $explicit)->toArray(), 'metadata.offsets.days'),
         );
     }
+
+    public function test_compact_hijri_prefers_explicit_offsets_over_the_container_binding(): void
+    {
+        $this->app->instance(OffsetStore::class, new FixedOffsetStore(2));
+        $explicit = new FixedOffsetStore(-1);
+        $instant = new \DateTimeImmutable('2025-03-01 12:00:00', new \DateTimeZone('UTC'));
+
+        self::assertSame(
+            GregorianToHijriConverter::default()->convert($instant, new UmmAlQuraCalendar, null, null, false, $explicit)->toArray(),
+            $this->app->make(HijriService::class)->hijri($instant, 'uqu', null, null, false, $explicit)->toArray(),
+        );
+    }
 }

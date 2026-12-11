@@ -72,6 +72,54 @@ final class FacadeTest extends TestCase
         self::assertSame(HijriService::class, (new \ReflectionMethod(Hijri::class, 'getFacadeAccessor'))->invoke(null));
     }
 
+    public function test_prayer_times_facade_delegates_timetable_calls(): void
+    {
+        $coordinates = Coordinates::fromDegrees(48.8566, 2.3522);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from(['method' => 'egyptian']);
+        $service = $this->app->make(PrayerTimesService::class);
+        $expected = $service->timetable(2025, 3, $coordinates, $parameters, 'host-calculator');
+        $double = Mockery::mock($service)->makePartial();
+        $double->shouldReceive('timetable')
+            ->once()
+            ->with(2025, 3, $coordinates, $parameters, 'host-calculator')
+            ->andReturn($expected);
+        PrayerTimes::swap($double);
+
+        self::assertSame($expected, PrayerTimes::timetable(2025, 3, $coordinates, $parameters, 'host-calculator'));
+    }
+
+    public function test_aggregate_facade_delegates_sunnah_calls(): void
+    {
+        $coordinates = Coordinates::fromDegrees(48.8566, 2.3522);
+        $date = CivilDate::fromYmd(2025, 6, 15);
+        $parameters = $this->app->make(CalculationParametersFactory::class)->from(['method' => 'egyptian']);
+        $zone = new \DateTimeZone('Europe/Paris');
+        $manager = $this->app->make(AlFalaqService::class);
+        $expected = $manager->sunnah($coordinates, $date, $parameters, $zone);
+        $double = Mockery::mock($manager)->makePartial();
+        $double->shouldReceive('sunnah')
+            ->once()
+            ->with($coordinates, $date, $parameters, $zone)
+            ->andReturn($expected);
+        AlFalaq::swap($double);
+
+        self::assertSame($expected, AlFalaq::sunnah($coordinates, $date, $parameters, $zone));
+    }
+
+    public function test_facades_declare_m2_methods_for_ide_completion(): void
+    {
+        foreach ([AlFalaq::class, PrayerTimes::class] as $facade) {
+            $docblock = (new \ReflectionClass($facade))->getDocComment();
+
+            self::assertIsString($docblock);
+
+            foreach (['timetable', 'timetableWithMetadata', 'nextPrayer', 'sunnah'] as $method) {
+                self::assertStringContainsString('@method static ', $docblock);
+                self::assertStringContainsString($method.'(', $docblock);
+            }
+        }
+    }
+
     public function test_aggregate_facade_uses_the_contract_key(): void
     {
         self::assertSame(AlFalaqService::class, (new \ReflectionMethod(AlFalaq::class, 'getFacadeAccessor'))->invoke(null));

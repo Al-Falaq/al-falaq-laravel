@@ -138,9 +138,11 @@ The package's own PHP floor is `^8.2` because that is the core library's floor a
 {
   "require": {
     "php": "^8.2",
+    "composer-runtime-api": "^2.0",
     "al-falaq/al-falaq": "^0.5.0 || ^0.6.0",
     "illuminate/contracts": "^12.0 || ^13.0",
-    "illuminate/support": "^12.0 || ^13.0"
+    "illuminate/support": "^12.0 || ^13.0",
+    "psr/log": "^1.1 || ^2.0 || ^3.0"
   },
   "require-dev": {
     "laravel/framework": "^12.0 || ^13.0",
@@ -162,7 +164,7 @@ The package's own PHP floor is `^8.2` because that is the core library's floor a
 }
 ```
 
-Final constraints are verified during implementation with `composer validate --strict` and a two-leg CI matrix. If a needed Illuminate helper turns out to live in `illuminate/foundation`, it is declared there explicitly — never smuggled in by relying on the host application.
+Final constraints are verified during implementation with `composer validate --strict` and a two-leg CI matrix. If a needed Illuminate helper turns out to live in `illuminate/foundation`, it is declared there explicitly — never smuggled in by relying on the host application. `composer-runtime-api` provides `Composer\InstalledVersions` for the timetable-cache package-version key component, and `psr/log` types the logger used when a cache store fails.
 
 ### 4.3 Core version discipline
 
@@ -553,7 +555,7 @@ Each facade implements `protected static function getFacadeAccessor(): string` r
 | `string` date or instant | Parsed with an explicit zone from config or the `$zone` argument; PHP's default timezone is never consulted. |
 | `?DateTimeZone $zone` | Used to parse string inputs and resolve "today" at the edge; never passed into a core calculation. |
 | `?string $model` (`qibla*`) | `spherical` (config default) or `wgs84`; selects the core calculator at the edge. |
-| `?string $cacheDiscriminator` (`timetable*`) | Required by §15.4 when an application overrides the derived calculator binding. |
+| `?string $cacheDiscriminator` (compact `timetable()` only) | Joined to the cache key; without it, caching is bypassed when an application overrides the `TimetableService` binding (§15.4). `timetableWithMetadata()` accepts it for signature symmetry but never caches and ignores it. |
 | `bool $sunset` (`hijri*`) | Maps to core `changeAtSunset: true`; explicit coordinates and parameters are required (§12). |
 | `?OffsetStore $offsets` (`hijri*`) | Verbatim when supplied; otherwise an application-bound `OffsetStore` is used if present. Config never supplies one implicitly. |
 | `CalculationParameters` | Used verbatim; no factory re-derivation. |
@@ -605,7 +607,7 @@ The signatures in §11.1 are concrete from the milestone that introduces them; n
 | M2 | `timetable()`, `timetableWithMetadata()`, `nextPrayer()`, `sunnah()` (including the cache controls in the timetable signatures) |
 | M3 | `calendar()`, `crescentGeometry()`, `crescentVerdicts()`, `hijri()` and their `*WithMetadata()` siblings |
 
-M3 shipped before M2. The contract therefore currently declares the five M1 methods plus `calendar()`, `crescentGeometry()`, `crescentVerdicts()`, `hijri()`, `crescentGeometryWithMetadata()`, `crescentEvaluationWithMetadata()` and `hijriWithMetadata()`. The M2 row stays pending; its methods are added only when M2 is implemented. No §11.1 signature changed.
+M3 shipped before M2, and M2 has now landed. The contract therefore declares all 16 §11.1 methods: the five M1 methods, the four M2 methods (`timetable()`, `timetableWithMetadata()`, `nextPrayer()`, `sunnah()`) and the seven M3 methods. No §11.1 signature changed; M4 only adds release documentation and the v0.1.0 tag.
 
 A signature may change only in these cases:
 
@@ -686,18 +688,18 @@ The key is built from a canonical, sorted representation of:
 - the **complete** `CalculationParameters::toArray()` (method, madhab, high-latitude rule, polar rule, angles, Isha/Maghrib rules, offsets, elevation, Ramadan flag, both adjustment layers);
 - `LibraryVersion::CURRENT` (`0.5.0` at design time);
 - `CalculationMethod::SOURCE_VERSION` (`method-defaults-v2` at design time);
-- the package's own version (so a wrapper-side change that affects input handling also invalidates);
-- an optional caller-supplied `cache_discriminator` when a custom calculator binding is in use.
+- the package's own version plus installed reference when available (so a wrapper-side change that affects input handling — including an update on a moving development branch — also invalidates);
+- the caller-supplied `$cacheDiscriminator` for compact `timetable()` calls (always included when supplied; metadata timetables are never cached and ignore it).
 
 Multi-dimensional arrays are recursively sorted by key before hashing; the final key is `prefix + sha256(canonical_json)`. A change to any input or to either calculation version produces a new key, so a seasonal-rule tweak or a corrected method can never serve a stale row.
 
 ### 15.4 Custom calculators
 
-The core guide states that a cache key derived from parameters is valid only for calculators built with `defaultFor($params)`; `default()` and injected calculators can differ. This package always derives its own calculator from parameters. If an application overrides the calculator binding, it must supply a `cache_discriminator`; otherwise the cache is bypassed for that call. This is a documented contract, not a silent fallback.
+The core guide states that a cache key derived from parameters is valid only for calculators built with `defaultFor($params)`; `default()` and injected calculators can differ. This package always derives its own calculator from parameters. If an application overrides the `TimetableService` binding — by `bind()`, `instance()`, `extend()` or a contextual binding — it must supply a `cache_discriminator`; otherwise the cache is bypassed for that call. The discriminator is always included in compact timetable keys when supplied, and each custom calculator must use a distinct discriminator or they will share entries. The provider registers every instance its default binding creates in a WeakMap-backed marker and the cache checks the injected instance's identity against that registry, so every override form stays visible without inspecting private bindings. This is a documented contract, not a silent fallback.
 
 ### 15.5 Failure behaviour
 
-Cache failures (store unavailable, serialization error) are logged through Laravel's logger and the calculation proceeds without caching. A cache entry is never treated as evidence of a valid calculation: malformed data is discarded and recomputed. The core exception always propagates if the underlying calculation fails.
+Cache failures (store unavailable, serialization error, a write reporting failure, or a throwing logger) are logged best-effort through Laravel's logger and the calculation proceeds without caching. A cache entry is never treated as evidence of a valid calculation: malformed rows, wrong day counts, decreasing rows and — except under the `nearest_day` polar rule, whose duplicate and adjacent-month rows are legal core output — rows for another month are discarded and recomputed. The core exception always propagates if the underlying calculation fails.
 
 ---
 
@@ -713,7 +715,7 @@ Cache failures (store unavailable, serialization error) are logged through Larav
 ## 17. Error handling
 
 1. Core exceptions (`ValidationException`, `ConfigurationException`, `AstronomicalException`, Hijri range exceptions) propagate **unchanged** from facades and services.
-2. The bridge adds its own `ValidationException` only for adapter-side input errors: an unknown calendar key, a malformed `[lat, lon]` pair, an invalid config enum value, an invalid `string` date or instant (including relative expressions), or a missing `cache_discriminator` when a custom calculator is bound.
+2. The bridge adds its own `ValidationException` only for adapter-side input errors: an unknown calendar key, a malformed `[lat, lon]` pair, an invalid config enum value, or an invalid `string` date or instant (including relative expressions). A missing `cache_discriminator` is never an error; it bypasses caching (§15.4).
 3. No catch-and-guess: undefined Maghrib, an out-of-range Hijri year, or `NONE` without explicit parameters is never replaced with a neighbouring day, a default authority, or a default method.
 4. HTTP translation (`catch` → JSON 422) belongs in the application's exception handler or a documented controller example, not in the package.
 5. Exception messages name the offending key or input so logs stay actionable, mirroring core conventions.
@@ -809,11 +811,11 @@ Detailed algorithm and provenance documentation stays in the core repository; th
 |---|---|---|
 | **M0 — Foundation** | Provider, config, config reader, factories, clock seam, service container bindings, discovery smoke test | Discovery + config-cache + boundary tests green |
 | **M1 — Prayer & Qibla** | `PrayerTimesService`, `QiblaService`, `AlFalaqManager`, `AlFalaq` / `PrayerTimes` / `Qibla` facades, parity tests | Parity + facade mocking green |
-| **M2 — Time & caching** | Next prayer, Sunnah, monthly timetable, version-aware cache, `TimetableCache` tests | Clock + cache invalidation tests green — **deferred**; no M2 method is in the contract yet |
+| **M2 — Time & caching** | Next prayer, Sunnah, monthly timetable, version-aware cache, `TimetableCache` tests | Clock + cache invalidation tests green — **shipped** on `feat/m2-time-caching` |
 | **M3 — Moon & Hijri** | `MoonService`, `HijriService`, calendar registry, remaining facades, metadata siblings | Full parity suite + core exception propagation tests green — **shipped** on `feat/m3-moon-hijri` |
 | **M4 — Release** | API docs, examples, changelog, CI matrix, maintainer sign-off (al-falaq core team), v0.1.0 tag | `composer validate --strict`, Pint, PHPStan, full matrix |
 
-Milestones are additive; none changes a core file. M3 was implemented ahead of M2: the staged contract currently contains the M1 + M3 methods (§11.6), and M2 will add its four methods when it is implemented.
+Milestones are additive; none changes a core file. M3 was implemented ahead of M2, but M2 is now shipped, so the staged contract contains all 16 §11.1 methods (§11.6). Only M4 release work remains.
 
 ---
 
