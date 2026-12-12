@@ -1,16 +1,16 @@
 # al-falaq-laravel
 
-> **⚠️ Not production ready — work in progress.**
+> **v0.1.0 — approved for release.**
 >
-> This repository is still under active development. The implementation, API, and documentation are incomplete and may change without notice. If you have found this repo, please do not expect it to be usable yet, and do not rely on it in production.
+> The al-falaq core team signed off on 2026-12-12. The tag is pushed only after a green `main` run; see [docs/release-checklist.md](docs/release-checklist.md). For the release notes, see [CHANGELOG.md](CHANGELOG.md); for support, see [DESIGN.md](DESIGN.md) §4.
 
-A Laravel package that wraps the [al-falaq](https://github.com/al-falaq/al-falaq) Islamic astronomy library, providing typed configuration, factories, an edge clock, container bindings, and facades for the core services. M1 ships the prayer-times and Qibla front doors; M3 adds moon-sighting geometry, criterion verdicts and Hijri conversion; M2 adds monthly timetables with opt-in caching, next-prayer and Sunnah helpers. Release documentation and the v0.1.0 tag (M4) are pending.
+A Laravel package that wraps the [al-falaq](https://github.com/al-falaq/al-falaq) Islamic astronomy library, providing typed configuration, factories, an edge clock, container bindings, and facades for the core services. M1 ships the prayer-times and Qibla front doors; M3 adds moon-sighting geometry, criterion verdicts and Hijri conversion; M2 adds monthly timetables with opt-in caching, next-prayer and Sunnah helpers. M4 ships the release documentation and examples; v0.1.0 is approved by the al-falaq core team for tagging from a green `main`.
 
 It is a **thin adapter**: all astronomy is performed by al-falaq itself. This package only supplies Laravel-native configuration, dependency-injection bindings, clock handling at the application edge, and opt-in monthly-timetable caching. No framework types, clock reads, or I/O are added to the core library.
 
 ## Implementation status
 
-M0 (foundation) shipped: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. M1 ships single-day prayer times, Qibla, the aggregate `AlFalaqService` contract, and the `AlFalaq` / `PrayerTimes` / `Qibla` facades. M3 ships the calendar registry, `MoonService`, `HijriService`, the `Crescent` / `Hijri` facades, and seven additional aggregate methods. M2 ships monthly timetables, the opt-in version-aware `TimetableCache`, next-prayer resolution and Sunnah markers, bringing the aggregate contract to all 16 methods (see `DESIGN.md` §22). Only M4 release work remains. This package is not yet production-ready; do not depend on it until `v0.1.0` is tagged.
+M0 (foundation) shipped: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. M1 ships single-day prayer times, Qibla, the aggregate `AlFalaqService` contract, and the `AlFalaq` / `PrayerTimes` / `Qibla` facades. M3 ships the calendar registry, `MoonService`, `HijriService`, the `Crescent` / `Hijri` facades, and seven additional aggregate methods. M2 ships monthly timetables, the opt-in version-aware `TimetableCache`, next-prayer resolution and Sunnah markers, bringing the aggregate contract to all 16 methods (see `DESIGN.md` §22). M4 ships the API/caching/testing documentation, minimal examples and the `v0.1.0` changelog. The `v0.1.0` release is signed off by the al-falaq core team; the tag follows a green `main` run as recorded in [docs/release-checklist.md](docs/release-checklist.md). See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Why this package exists
 
@@ -37,6 +37,8 @@ See [DESIGN.md](DESIGN.md) for the founding design, boundaries, API surface, com
 | Composer | 2.x |
 
 The package requires only the Illuminate components it actually uses plus the core library. It never makes al-falaq require Laravel.
+
+**Supported versions** ([DESIGN.md](DESIGN.md) §4, §20): Laravel 13 is the primary target (PHP 8.3–8.5) and Laravel 12 is supported (PHP 8.2–8.4); Laravel 11 and older are not supported. The package's own PHP floor is `^8.2` because that is the core floor and Laravel 12 accepts it — Composer naturally resolves PHP 8.3+ for Laravel 13 users. Support covers the current and previous major only; dropping a major is a minor (pre-1.0) or major (post-1.0) event with at least one minor deprecation cycle. Core ranges widen additively, and removing support for a core minor is breaking. The narrower CI-verified "tested against" matrix is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Installation
 
@@ -208,6 +210,11 @@ The CI matrix covers PHP 8.2/Laravel 12 (`prefer-lowest`), PHP 8.3/Laravel 13 an
 ## Documentation
 
 - [DESIGN.md](DESIGN.md) — founding design document: scope, boundaries, architecture, public API, configuration, caching, testing, versioning, and acceptance criteria.
+- [docs/api.md](docs/api.md) — full reference for the 16-method aggregate contract, focused services, facades, return types and error behaviour.
+- [docs/caching.md](docs/caching.md) — opt-in timetable cache: canonical key, custom-calculator rule, row validation and failure behaviour.
+- [docs/testing.md](docs/testing.md) — fake clock, facade mocking, direct-core parity, cache regressions and the `composer ci` gates.
+- [CHANGELOG.md](CHANGELOG.md) — release history and the CI-verified "tested against" matrix.
+- [examples/](examples/) — minimal controller, queued job and Blade display snippets.
 - [al-falaq core documentation](https://github.com/al-falaq/al-falaq/tree/main/docs) — algorithms, applicability, provenance, and the framework-integration rules this package follows.
 
 ## License

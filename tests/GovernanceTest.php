@@ -285,14 +285,34 @@ PHP;
         }
     }
 
-    public function test_readme_php_snippets_are_syntactically_valid(): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function markdownFiles(): array
     {
-        $readme = (string) file_get_contents(dirname(__DIR__).'/README.md');
-        preg_match_all('/```php\n(.*?)```/s', $readme, $matches);
+        $root = dirname(__DIR__);
+        $files = [$root.'/README.md' => [$root.'/README.md']];
 
-        self::assertNotEmpty($matches[1], 'README has no PHP snippets to check.');
+        // Only user-facing docs. docs/plans/ holds internal fragments that are
+        // not standalone PHP files and must not be linted by this gate.
+        foreach (glob($root.'/docs/*.md') ?: [] as $path) {
+            $files[$path] = [$path];
+        }
+
+        return $files;
+    }
+
+    #[DataProvider('markdownFiles')]
+    public function test_documented_php_snippets_are_syntactically_valid(string $path): void
+    {
+        $source = (string) file_get_contents($path);
+        preg_match_all('/```php\n(.*?)```/s', $source, $matches);
+
+        self::assertNotEmpty($matches[1], sprintf('%s has no PHP snippets to check.', $path));
 
         foreach ($matches[1] as $index => $snippet) {
+            // Snippets normally omit the open tag; tolerate ones that include it.
+            $snippet = preg_replace('/^\s*<\?php[ \t]*\R?/', '', $snippet) ?? $snippet;
             $temp = tempnam(sys_get_temp_dir(), 'alfalaq-snippet-');
             self::assertNotFalse($temp);
 
@@ -300,7 +320,7 @@ PHP;
                 file_put_contents($temp, "<?php\n".$snippet);
                 exec('php -l '.escapeshellarg($temp).' 2>&1', $output, $exitCode);
 
-                self::assertSame(0, $exitCode, sprintf('README snippet %d is invalid: %s', $index + 1, implode("\n", $output)));
+                self::assertSame(0, $exitCode, sprintf('%s snippet %d is invalid: %s', $path, $index + 1, implode("\n", $output)));
 
                 preg_match_all('/^use\s+([A-Za-z0-9_\\\\]+)\s*;/m', $snippet, $imports);
 
@@ -308,13 +328,35 @@ PHP;
                     self::assertTrue(
                         class_exists($import) || interface_exists($import) || enum_exists($import)
                             || trait_exists($import) || function_exists($import),
-                        sprintf('README snippet %d imports unknown symbol %s.', $index + 1, $import),
+                        sprintf('%s snippet %d imports unknown symbol %s.', $path, $index + 1, $import),
                     );
                 }
             } finally {
                 unlink($temp);
                 $output = [];
             }
+        }
+    }
+
+    public function test_example_php_files_are_syntactically_valid(): void
+    {
+        $paths = glob(dirname(__DIR__).'/examples/*.php') ?: [];
+
+        if ($paths === []) {
+            self::markTestSkipped('No example PHP files have been added yet.');
+        }
+
+        foreach ($paths as $path) {
+            exec('php -l '.escapeshellarg($path).' 2>&1', $output, $exitCode);
+
+            self::assertSame(0, $exitCode, sprintf('Example %s is invalid: %s', $path, implode("\n", $output)));
+
+            // Blade directives are inline HTML: lint checks only the PHP around them.
+            if (! str_ends_with($path, '.blade.php')) {
+                self::assertStringContainsString('declare(strict_types=1);', (string) file_get_contents($path));
+            }
+
+            $output = [];
         }
     }
 }
