@@ -794,11 +794,11 @@ A single `tests/` suite uses `Orchestra\Testbench\TestCase`; no framework-specif
 |---|---|---|
 | `README.md` | Installation, quick start, boundaries | Written |
 | `DESIGN.md` | This document; founding contract | Written |
-| `CHANGELOG.md` | Release history | At first release |
-| `config/alfalaq.php` | Documented defaults | At implementation |
-| `docs/api.md` (planned) | Full method reference with core return types | Before v0.1.0 |
-| `docs/caching.md` (planned) | Key contract, custom calculator rule, invalidation | Before v0.1.0 |
-| `docs/testing.md` (planned) | Fake clock, facade mocking, parity tests | Before v0.1.0 |
+| `CHANGELOG.md` | Release history | Written (v0.1.0 entry) |
+| `config/alfalaq.php` | Documented defaults | Written (M0) |
+| `docs/api.md` | Full method reference with core return types | Written (M4) |
+| `docs/caching.md` | Key contract, custom calculator rule, invalidation | Written (M4) |
+| `docs/testing.md` | Fake clock, facade mocking, parity tests | Written (M4) |
 | `examples/` | Controller, job, and Blade display snippets | Delivered in M4 — satisfies the pre-v0.2.0 target |
 
 Detailed algorithm and provenance documentation stays in the core repository; this package links to it rather than copying it.
@@ -813,9 +813,9 @@ Detailed algorithm and provenance documentation stays in the core repository; th
 | **M1 — Prayer & Qibla** | `PrayerTimesService`, `QiblaService`, `AlFalaqManager`, `AlFalaq` / `PrayerTimes` / `Qibla` facades, parity tests | Parity + facade mocking green |
 | **M2 — Time & caching** | Next prayer, Sunnah, monthly timetable, version-aware cache, `TimetableCache` tests | Clock + cache invalidation tests green — **shipped** on `feat/m2-time-caching` |
 | **M3 — Moon & Hijri** | `MoonService`, `HijriService`, calendar registry, remaining facades, metadata siblings | Full parity suite + core exception propagation tests green — **shipped** on `feat/m3-moon-hijri` |
-| **M4 — Release** | API docs, examples, changelog, CI matrix, maintainer sign-off (al-falaq core team), v0.1.0 tag | `composer validate --strict`, Pint, PHPStan, full matrix |
+| **M4 — Release** | API docs, examples, changelog, CI matrix, maintainer sign-off (al-falaq core team), v0.1.0 tag | `composer validate --strict`, Pint, PHPStan, full matrix — **docs/examples/changelog delivered on `feat/m4-release`; sign-off and tag pending** |
 
-Milestones are additive; none changes a core file. M3 was implemented ahead of M2, but M2 is now shipped, so the staged contract contains all 16 §11.1 methods (§11.6). Only M4 release work remains.
+Milestones are additive; none changes a core file. M3 was implemented ahead of M2, but M2 is now shipped, so the staged contract contains all 16 §11.1 methods (§11.6). M4 documentation work is complete; only explicit maintainer sign-off and the v0.1.0 tag remain.
 
 ---
 
