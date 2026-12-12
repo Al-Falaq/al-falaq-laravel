@@ -799,7 +799,7 @@ A single `tests/` suite uses `Orchestra\Testbench\TestCase`; no framework-specif
 | `docs/api.md` (planned) | Full method reference with core return types | Before v0.1.0 |
 | `docs/caching.md` (planned) | Key contract, custom calculator rule, invalidation | Before v0.1.0 |
 | `docs/testing.md` (planned) | Fake clock, facade mocking, parity tests | Before v0.1.0 |
-| `examples/` (planned) | Controller, job, and Blade display snippets | Before v0.2.0 |
+| `examples/` | Controller, job, and Blade display snippets | Delivered in M4 — satisfies the pre-v0.2.0 target |
 
 Detailed algorithm and provenance documentation stays in the core repository; this package links to it rather than copying it.
 

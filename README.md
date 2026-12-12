@@ -208,6 +208,10 @@ The CI matrix covers PHP 8.2/Laravel 12 (`prefer-lowest`), PHP 8.3/Laravel 13 an
 ## Documentation
 
 - [DESIGN.md](DESIGN.md) — founding design document: scope, boundaries, architecture, public API, configuration, caching, testing, versioning, and acceptance criteria.
+- [docs/api.md](docs/api.md) — full reference for the 16-method aggregate contract, focused services, facades, return types and error behaviour.
+- [docs/caching.md](docs/caching.md) — opt-in timetable cache: canonical key, custom-calculator rule, row validation and failure behaviour.
+- [docs/testing.md](docs/testing.md) — fake clock, facade mocking, direct-core parity, cache regressions and the `composer ci` gates.
+- [examples/](examples/) — minimal controller, queued job and Blade display snippets.
 - [al-falaq core documentation](https://github.com/al-falaq/al-falaq/tree/main/docs) — algorithms, applicability, provenance, and the framework-integration rules this package follows.
 
 ## License
