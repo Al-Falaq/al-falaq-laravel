@@ -48,17 +48,17 @@ $contract = AlFalaqService::class; // Exactly 16 staged methods; M4 changes no s
 | 8 | Caching opt-in, version-keyed, safely bypassed | Verified (cache tests) |
 | 9 | Core exceptions/status/`toArray()` unchanged | Verified (parity + propagation tests) |
 | 10 | Laravel 12/13 matrix, Pint, PHPStan max, strict validation green | Verified locally + CI matrix |
-| 11 | Maintenance owner confirmed and §4 statement published | **Pending explicit sign-off** (see below) |
+| 11 | Maintenance owner confirmed and §4 statement published | Verified — sign-off confirmed 2026-12-12; §4 published in README and DESIGN |
 | 12 | DESIGN and README agree with shipped code | Verified at release commit |
 
 ## Maintainer sign-off
 
 - **Owner:** al-falaq core team (DESIGN §23, §24.11; core P1.7 Definition of Ready).
 - **Requirement:** an explicit confirmation that the core team approves the v0.1.0 release. Silence, inferred approval, or this checklist itself is not confirmation.
-- **Status:** **PENDING** — requested from the maintainer; not yet confirmed.
-- **Confirmed by / channel / date:** _to be filled only after the maintainer replies_.
+- **Status:** **CONFIRMED** — explicit approval for v0.1.0 given by the maintainer.
+- **Confirmed by / channel / date:** repository maintainer, in response to the direct sign-off request in this OpenCode session, 2026-12-12. No approval was inferred from silence.
 
-**Tag rule:** do not run `git tag v0.1.0` while the status is PENDING, and do not tag a red `main`.
+**Tag rule:** tag only with this status CONFIRMED and a green `main` run on the exact commit; never tag a red `main`.
 
 ## Tag sequence
 

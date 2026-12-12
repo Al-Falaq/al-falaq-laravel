@@ -813,9 +813,9 @@ Detailed algorithm and provenance documentation stays in the core repository; th
 | **M1 — Prayer & Qibla** | `PrayerTimesService`, `QiblaService`, `AlFalaqManager`, `AlFalaq` / `PrayerTimes` / `Qibla` facades, parity tests | Parity + facade mocking green |
 | **M2 — Time & caching** | Next prayer, Sunnah, monthly timetable, version-aware cache, `TimetableCache` tests | Clock + cache invalidation tests green — **shipped** on `feat/m2-time-caching` |
 | **M3 — Moon & Hijri** | `MoonService`, `HijriService`, calendar registry, remaining facades, metadata siblings | Full parity suite + core exception propagation tests green — **shipped** on `feat/m3-moon-hijri` |
-| **M4 — Release** | API docs, examples, changelog, CI matrix, maintainer sign-off (al-falaq core team), v0.1.0 tag | `composer validate --strict`, Pint, PHPStan, full matrix — **docs/examples/changelog delivered on `feat/m4-release`; sign-off and tag pending** |
+| **M4 — Release** | API docs, examples, changelog, CI matrix, maintainer sign-off (al-falaq core team), v0.1.0 tag | `composer validate --strict`, Pint, PHPStan, full matrix — **shipped as v0.1.0; sign-off confirmed 2026-12-12** |
 
-Milestones are additive; none changes a core file. M3 was implemented ahead of M2, but M2 is now shipped, so the staged contract contains all 16 §11.1 methods (§11.6). M4 documentation work is complete; only explicit maintainer sign-off and the v0.1.0 tag remain.
+Milestones are additive; none changes a core file. M3 was implemented ahead of M2, but M2 is now shipped, so the staged contract contains all 16 §11.1 methods (§11.6). M4 is complete: docs, examples and changelog are delivered, the al-falaq core team explicitly signed off v0.1.0 on 2026-12-12, and the tag is pushed from green `main`.
 
 ---
 
@@ -851,6 +851,8 @@ Governance: decisions in §3.1 are recorded here and amended only by a document 
 10. Laravel 12 and 13 matrix, Pint, PHPStan max, and `composer validate --strict` are green.
 11. The named maintenance owner (**al-falaq core team**) is confirmed and the supported-version statement (§4) is published before v0.1.0.
 12. This document and `README.md` agree with the shipped code at every release.
+
+Release confirmation for v0.1.0: the named maintenance owner (**al-falaq core team**, §23) explicitly confirmed the release on 2026-12-12 in response to a direct sign-off request; the confirmation is recorded in `docs/release-checklist.md`. The §4 supported-version statement is published in `README.md` and in §4 above. `CHANGELOG.md` carries the CI-verified "tested against" matrix.
 
 ---
 

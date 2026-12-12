@@ -1,16 +1,16 @@
 # al-falaq-laravel
 
-> **⚠️ Not production ready — work in progress.**
+> **v0.1.0 released.**
 >
-> This repository is still under active development. The implementation, API, and documentation are incomplete and may change without notice. If you have found this repo, please do not expect it to be usable yet, and do not rely on it in production.
+> The first release is signed off by the al-falaq core team and tagged from a green `main`. See [CHANGELOG.md](CHANGELOG.md) for the CI-verified "tested against" matrix and [DESIGN.md](DESIGN.md) §4 for the supported-version statement.
 
-A Laravel package that wraps the [al-falaq](https://github.com/al-falaq/al-falaq) Islamic astronomy library, providing typed configuration, factories, an edge clock, container bindings, and facades for the core services. M1 ships the prayer-times and Qibla front doors; M3 adds moon-sighting geometry, criterion verdicts and Hijri conversion; M2 adds monthly timetables with opt-in caching, next-prayer and Sunnah helpers. M4 ships the release documentation and examples; the v0.1.0 tag is pending maintainer sign-off.
+A Laravel package that wraps the [al-falaq](https://github.com/al-falaq/al-falaq) Islamic astronomy library, providing typed configuration, factories, an edge clock, container bindings, and facades for the core services. M1 ships the prayer-times and Qibla front doors; M3 adds moon-sighting geometry, criterion verdicts and Hijri conversion; M2 adds monthly timetables with opt-in caching, next-prayer and Sunnah helpers. M4 ships the release documentation and examples; the v0.1.0 release is signed off by the al-falaq core team and tagged from a green main.
 
 It is a **thin adapter**: all astronomy is performed by al-falaq itself. This package only supplies Laravel-native configuration, dependency-injection bindings, clock handling at the application edge, and opt-in monthly-timetable caching. No framework types, clock reads, or I/O are added to the core library.
 
 ## Implementation status
 
-M0 (foundation) shipped: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. M1 ships single-day prayer times, Qibla, the aggregate `AlFalaqService` contract, and the `AlFalaq` / `PrayerTimes` / `Qibla` facades. M3 ships the calendar registry, `MoonService`, `HijriService`, the `Crescent` / `Hijri` facades, and seven additional aggregate methods. M2 ships monthly timetables, the opt-in version-aware `TimetableCache`, next-prayer resolution and Sunnah markers, bringing the aggregate contract to all 16 methods (see `DESIGN.md` §22). M4 ships the API/caching/testing documentation, minimal examples and the `v0.1.0` changelog; only maintainer sign-off and tagging remain. This package is not yet production-ready; do not depend on it until `v0.1.0` is tagged.
+M0 (foundation) shipped: auto-discovered provider, publishable config, typed config reader, parameter/coordinate factories, edge clock seam, and all M0 container bindings. M1 ships single-day prayer times, Qibla, the aggregate `AlFalaqService` contract, and the `AlFalaq` / `PrayerTimes` / `Qibla` facades. M3 ships the calendar registry, `MoonService`, `HijriService`, the `Crescent` / `Hijri` facades, and seven additional aggregate methods. M2 ships monthly timetables, the opt-in version-aware `TimetableCache`, next-prayer resolution and Sunnah markers, bringing the aggregate contract to all 16 methods (see `DESIGN.md` §22). M4 ships the API/caching/testing documentation, minimal examples and the `v0.1.0` changelog. The `v0.1.0` release is signed off by the al-falaq core team and tagged from a green `main`; see [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Why this package exists
 
