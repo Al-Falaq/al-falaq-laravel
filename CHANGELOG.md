@@ -4,7 +4,7 @@ All notable changes to `al-falaq/laravel` are recorded here. The project follows
 
 ## [0.1.0] - 2026-12-12
 
-First release of the Laravel bridge for [al-falaq](https://github.com/al-falaq/al-falaq). The staged `AlFalaqService` contract ships all 16 §11.1 methods — five from M1, four from M2 and seven from M3 — through five facades and five focused services. **No core file was modified.** Signed off by the al-falaq core team on 2026-12-12 and tagged from a green `main`.
+First release of the Laravel bridge for [al-falaq](https://github.com/al-falaq/al-falaq). The staged `AlFalaqService` contract ships all 16 §11.1 methods — five from M1, four from M2 and seven from M3 — through five facades and five focused services. **No core file was modified.** Signed off by the al-falaq core team on 2026-12-12; tagging follows a green `main` run.
 
 ### Added
 

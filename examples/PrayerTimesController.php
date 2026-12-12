@@ -13,7 +13,12 @@ final class PrayerTimesController
 {
     public function __invoke(Request $request, PrayerTimesService $prayerTimes): JsonResponse
     {
-        $zoneName = (string) $request->query('zone', 'Asia/Kuala_Lumpur');
+        $zoneName = $request->query('zone', 'Asia/Kuala_Lumpur');
+
+        if (! is_string($zoneName) || ! in_array($zoneName, \DateTimeZone::listIdentifiers(), true)) {
+            return response()->json(['message' => 'Invalid timezone.'], 422);
+        }
+
         $zone = new \DateTimeZone($zoneName);
 
         // Carbon is accepted at the edge; the core receives only core value objects.

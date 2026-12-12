@@ -1,4 +1,7 @@
-{{-- Minimal display of a compact monthly timetable. ``$month`` is a list of core PrayerSchedule objects. --}}
+{{-- Minimal display of a compact monthly timetable.
+     Required view inputs: $month (list of core PrayerSchedule objects) and $zone (DateTimeZone).
+     A default zone is supplied here so the snippet also renders standalone. --}}
+@php($zone ??= new \DateTimeZone('Asia/Kuala_Lumpur'))
 <table>
     <thead>
         <tr><th>Day</th><th>Fajr</th><th>Dhuhr</th></tr>

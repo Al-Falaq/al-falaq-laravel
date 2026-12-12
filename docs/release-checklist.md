@@ -62,7 +62,7 @@ $contract = AlFalaqService::class; // Exactly 16 staged methods; M4 changes no s
 
 ## Tag sequence
 
-1. Final release commit on `feat/m4-release` (README warning → v0.1.0 released status; CHANGELOG date; §21/§22/§24.11 marked delivered) with `composer ci` green.
+1. Final release commit on `feat/m4-release` (README warning → v0.1.0 "approved for release" status; CHANGELOG date; §21/§22/§24.11 marked delivered) with `composer ci` green. Keep README/DESIGN/CHANGELOG wording at "approved" until step 5 completes — do not claim the tag exists before it is pushed.
 2. Push the branch, open the PR, and wait for `gh pr checks --watch`; resolve every review thread.
 3. Squash-merge, switch to `main`, pull.
 4. Wait for the `main` workflow whose `headSha` equals `git rev-parse HEAD` and whose conclusion is `success`. `gh pr checks` alone is not sufficient — it checks the PR head, not the merge commit.

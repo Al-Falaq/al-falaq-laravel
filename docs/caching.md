@@ -1,6 +1,6 @@
 # Caching
 
-Only compact monthly timetables are cached. Single-day calculations are cheap and parameter-sensitive; provenance envelopes are audit artifacts and are **never cached**. This document describes the shipped v0.1.0 behaviour; the design rationale is in [DESIGN.md](DESIGN.md) §15. For the testing gates around it, see [docs/testing.md](testing.md).
+Only compact monthly timetables are cached. Single-day calculations are cheap and parameter-sensitive; provenance envelopes are audit artifacts and are **never cached**. This document describes the shipped v0.1.0 behaviour; the design rationale is in [DESIGN.md](../DESIGN.md) §15. For the testing gates around it, see [docs/testing.md](testing.md).
 
 ## Opt-in configuration
 

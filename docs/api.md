@@ -4,7 +4,7 @@ This is the complete reference for `al-falaq/laravel` v0.1.0. The stable API is 
 
 Signatures below are copied verbatim from the shipped contract and from DESIGN §11.1 (names, parameter order, union types, defaults and return types). Where the contract declares `@param`/`@return` docblocks, those are reproduced as written. The contract, facade `@method` docblocks, the parity suite and this document must agree; a change to any one of them is an §11.6 correction with a DESIGN + CHANGELOG entry and a parity-test update in the same commit.
 
-- Founding design and decisions: [DESIGN.md](DESIGN.md) — especially §§11 (surface), 15 (caching), 16 (provenance), 17 (errors).
+- Founding design and decisions: [DESIGN.md](../DESIGN.md) — especially §§11 (surface), 15 (caching), 16 (provenance), 17 (errors).
 - Core algorithms, applicability and provenance: [al-falaq docs](https://github.com/al-falaq/al-falaq/tree/main/docs).
 - Caching contract: [docs/caching.md](caching.md). Testing: [docs/testing.md](testing.md).
 
